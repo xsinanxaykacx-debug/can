@@ -134,6 +134,7 @@ IDDAA_HEADERS = {
 LOCK = threading.RLock()
 MATRIX = {}
 WS_MINUTES = {}
+FINISHED_EVENT_IDS = set()
 WS_STATUS = {
     "state": "stopped",
     "last_frame_at": None,
@@ -1962,6 +1963,42 @@ def _find_current_score(obj, inherited_id=None):
     return list(dict.fromkeys(found))
 
 
+def _find_finished_event_ids(obj):
+    """Extract explicit terminal status from Iddaa currentScore frames (s=6)."""
+    found = set()
+    if isinstance(obj, str):
+        try:
+            obj = json.loads(obj)
+        except (ValueError, TypeError):
+            return found
+    if isinstance(obj, list):
+        for item in obj:
+            found.update(_find_finished_event_ids(item))
+        return found
+    if not isinstance(obj, dict):
+        return found
+
+    target = str(obj.get("target") or "").lower()
+    msg_type = str(obj.get("type") or obj.get("name") or obj.get("event") or "").lower()
+    if target == "currentscore" or msg_type == "currentscore":
+        args = obj.get("arguments")
+        if isinstance(args, dict):
+            args = [args]
+        if not isinstance(args, list):
+            args = [obj.get("data")] if isinstance(obj.get("data"), dict) else []
+        for item in args:
+            if not isinstance(item, dict):
+                continue
+            event_id = _event_id(item)
+            if event_id and str(item.get("s")) == "6":
+                found.add(str(event_id))
+
+    for value in obj.values():
+        if isinstance(value, (dict, list)):
+            found.update(_find_finished_event_ids(value))
+    return found
+
+
 def _handle_ws_frame(payload):
     if isinstance(payload, bytes):
         raw = payload.decode("utf-8", errors="replace")
@@ -2003,9 +2040,11 @@ def _handle_ws_frame(payload):
                 position += 1
 
     records = []
+    finished_ids = set()
 
     for item in parsed_items:
         records.extend(_find_current_score(item))
+        finished_ids.update(_find_finished_event_ids(item))
 
     unique_records = {}
 
@@ -2049,7 +2088,20 @@ def _handle_ws_frame(payload):
             matrix_changed = False
             db_updates = []
 
+            for event_id in finished_ids:
+                FINISHED_EVENT_IDS.add(event_id)
+                WS_MINUTES.pop(event_id, None)
+                for row in MATRIX.values():
+                    if str(row.get("event_id") or "") == event_id:
+                        row["active"] = False
+                        row["status"] = "ended"
+                        row["minute_source"] = "none"
+                        row["missing_polls"] = 0
+                        matrix_changed = True
+
             for event_id, minute in records:
+                if event_id in FINISHED_EVENT_IDS:
+                    continue
                 WS_MINUTES[event_id] = {
                     "minute": minute,
                     "updated_at": now
@@ -2969,6 +3021,8 @@ def load_existing_json_locked():
             )
 
             row["active"] = False
+            if row.get("status") == "ended" and row.get("event_id"):
+                FINISHED_EVENT_IDS.add(str(row.get("event_id")))
             row.setdefault("snapshots", [])
             legacy_dk = row.setdefault("dk", {})
             rebuilt = {}
@@ -3107,12 +3161,21 @@ def ingest(events, source_label="iddaa"):
                 },
             )
 
-            row["active"] = True
-            row["missing_polls"] = 0
+            if row.get("status") != "ended":
+                row["active"] = True
+                row["missing_polls"] = 0
 
             event_id = str(
                 event.get("event_id") or event.get("id") or ""
             )
+
+            if event_id and (
+                event_id in FINISHED_EVENT_IDS or row.get("status") == "ended"
+            ):
+                row["active"] = False
+                row["status"] = "ended"
+                skipped += 1
+                continue
 
             if event_id:
                 row["event_id"] = event_id
