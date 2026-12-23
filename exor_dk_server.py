@@ -133,6 +133,18 @@ IDDAA_HEADERS = {
 LOCK = threading.RLock()
 MATRIX = {}
 WS_MINUTES = {}
+WS_STATUS = {
+    "state": "stopped",
+    "last_frame_at": None,
+    "last_score_at": None,
+    "last_error": "",
+    "last_error_at": None,
+    "connected_at": None,
+    "reconnect_attempt": 0,
+    "frames_received": 0,
+    "score_frames": 0,
+    "websocket_url": "",
+}
 ALARMS = {}
 ALARM_EVENTS = []
 
@@ -150,6 +162,17 @@ LAST_BACKUP_KEY = ""
 LAST_BACKUP_FILE = ""
 
 LAST_LOG = "Hazır. Başlat veya Şimdi Çek."
+
+
+def _ws_status_update(**fields):
+    with LOCK:
+        WS_STATUS.update(fields)
+
+
+def _ws_status_snapshot():
+    with LOCK:
+        return dict(WS_STATUS)
+
 SNAPSHOT_RETENTION_DAYS = int(CONFIG.get("snapshot_retention_days") or 7)
 MOVEMENT_CLEANUP_INTERVAL_MIN = int(CONFIG.get("movement_cleanup_interval_min") or 60)
 
@@ -427,7 +450,8 @@ tbody tr.has-alarm .c0{
   <a href="#" id="downloadCsvLink" onclick="downloadCsv(event)">CSV indir</a>
   <a href="/stats" target="_blank">İstatistik</a>
   <a href="/debug" target="_blank">Debug</a>
-  <span id="sseStatus" style="color:#8fa0bc;font-size:11px">SSE: bağlanıyor…</span>
+  <span id="wsStatus" style="color:#8fa0bc;font-size:11px">WS: durduruldu</span>
+   <span id="sseStatus" style="color:#8fa0bc;font-size:11px">SSE: bağlanıyor…</span>
  </div>
 </div>
 
@@ -767,6 +791,24 @@ function render(d){
  kTotal.textContent=allRows.length;
  kAlarm.textContent=Object.keys(ALARMS).length;
  log.textContent=LAST_DATA.log||'';
+ const ws=LAST_DATA.ws_status||{};
+ const wsEl=document.querySelector('#wsStatus');
+ if(wsEl){
+  const labels={stopped:'WS: durduruldu',starting:'WS: başlatılıyor',
+   waiting_for_socket:'WS: soket bekleniyor',connected:'WS: bağlı',
+   reconnecting:'WS: yeniden bağlanıyor',unavailable:'WS: Playwright yok'};
+  wsEl.textContent=labels[ws.state]||'WS: '+(ws.state||'bilinmiyor');
+  wsEl.style.color=ws.state==='connected'?'#34d399':
+   ws.state==='reconnecting'?'#f59e0b':
+   ws.state==='unavailable'?'#f87171':'#8fa0bc';
+  wsEl.title=[
+   ws.last_frame_at?'Son çerçeve: '+ws.last_frame_at:'',
+   ws.last_score_at?'Son dakika verisi: '+ws.last_score_at:'',
+   ws.last_error?'Son hata: '+ws.last_error:'',
+   'Alınan çerçeve: '+(ws.frames_received||0),
+   'currentScore: '+(ws.score_frames||0)
+  ].filter(Boolean).join(' | ');
+ }
 
  const needle=(q.value||'').trim().toLowerCase();
 
@@ -1737,6 +1779,11 @@ def _handle_ws_frame(payload):
     if not raw:
         return
 
+    _ws_status_update(
+        last_frame_at=datetime.now().isoformat(timespec="seconds"),
+        frames_received=WS_STATUS.get("frames_received", 0) + 1
+    )
+
     parsed_items = []
 
     try:
@@ -1775,6 +1822,11 @@ def _handle_ws_frame(payload):
     records = list(unique_records.items())
 
     now = datetime.now().isoformat(timespec="seconds")
+    if records:
+        _ws_status_update(
+            last_score_at=now,
+            score_frames=WS_STATUS.get("score_frames", 0) + len(records)
+        )
 
     try:
         with LOCK:
@@ -1896,6 +1948,7 @@ def _ws_retry_delay(failures):
 
 def websocket_capture_loop():
     if not HAS_PLAYWRIGHT:
+        _ws_status_update(state="unavailable")
         print("[WS] Playwright kurulu değil. Dakika yakalama kapalı.")
         return
 
@@ -1905,6 +1958,7 @@ def websocket_capture_loop():
     )
 
     failures = 0
+    _ws_status_update(state="starting", last_error="", reconnect_attempt=0)
 
     while not WS_STOP.is_set():
         browser = None
@@ -1919,12 +1973,21 @@ def websocket_capture_loop():
                     connection_closed = threading.Event()
 
                     def on_websocket(ws):
+                        connected_at = datetime.now().isoformat(timespec="seconds")
+                        _ws_status_update(
+                            state="connected",
+                            connected_at=connected_at,
+                            websocket_url=str(ws.url),
+                            last_error="",
+                            reconnect_attempt=0
+                        )
                         print(f"[WS BAĞLANTI] {ws.url}")
                         ws.on("framereceived", _handle_ws_frame)
                         ws.on(
                             "close",
                             lambda: (
                                 print(f"[WS KAPANDI] {ws.url}"),
+                                _ws_status_update(state="reconnecting"),
                                 connection_closed.set()
                             )
                         )
@@ -1937,6 +2000,8 @@ def websocket_capture_loop():
                         timeout=60000
                     )
 
+                    if WS_STATUS.get("state") != "connected":
+                        _ws_status_update(state="waiting_for_socket")
                     failures = 0
                     print("[WS] İddaa sayfası açıldı.")
                     print("[WS] Canlı Futbol bölümüne gir.")
@@ -1969,12 +2034,19 @@ def websocket_capture_loop():
 
             failures += 1
             delay = _ws_retry_delay(failures)
+            _ws_status_update(
+                state="reconnecting",
+                last_error=str(exc)[:500],
+                last_error_at=datetime.now().isoformat(timespec="seconds"),
+                reconnect_attempt=failures
+            )
             print(
                 f"[WS HATA] {exc} | {delay} sn sonra yeniden denenecek "
                 f"(deneme={failures})"
             )
             WS_STOP.wait(delay)
 
+    _ws_status_update(state="stopped", reconnect_attempt=0)
     print("[WS] WebSocket dinleyicisi durduruldu.")
 
 
@@ -1982,6 +2054,7 @@ def start_ws_capture():
     global WS_THREAD
 
     if not HAS_PLAYWRIGHT:
+        _ws_status_update(state="unavailable")
         print("[WS] Playwright kurulu değil.")
         return
 
@@ -1989,6 +2062,7 @@ def start_ws_capture():
         return
 
     WS_STOP.clear()
+    _ws_status_update(state="starting", last_error="", reconnect_attempt=0)
 
     WS_THREAD = threading.Thread(
         target=websocket_capture_loop,
@@ -3347,6 +3421,7 @@ def state_payload_locked():
         and WS_THREAD.is_alive()
         and not WS_STOP.is_set()
     )
+    ws_status = _ws_status_snapshot()
 
     return json.dumps(
         {
@@ -3355,6 +3430,7 @@ def state_payload_locked():
             "log": LAST_LOG,
             "running": running,
             "ws_running": ws_running,
+            "ws_status": ws_status,
             "ws_minutes": len(WS_MINUTES),
             "alarms": ALARMS,
         },
