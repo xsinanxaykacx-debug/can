@@ -484,7 +484,7 @@ def test_restore_finished_events_from_existing_ws_log(tmp_path, monkeypatch):
                     "sid": 1, "id": 3490422, "s": 6, "min": 97
                 }],
             }),
-        }) + "\\n",
+        }),
         encoding="utf-8",
     )
     monkeypatch.setattr(srv, "WS_LOG_PATH", str(log_path))
