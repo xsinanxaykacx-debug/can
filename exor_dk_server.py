@@ -1582,6 +1582,47 @@ def _alarm_matches_match(alarm, row):
     return needle in hay
 
 
+def _alarm_match_key(row):
+    """REST ve WS için aynı fikstürü tek anahtarda birleştir."""
+    event_id = str(row.get("event_id") or "").strip()
+    if event_id:
+        return f"event:{event_id}"
+    return "|".join(
+        str(row.get(key) or "").strip().casefold()
+        for key in ("date", "time", "home", "away")
+    )
+
+
+def _alarm_rule_signature(alarm):
+    """Alarm ID'sinden bağımsız, eşdeğer kural imzası üret."""
+    if not isinstance(alarm, dict):
+        return None
+    alarm_type = str(alarm.get("type") or "threshold").strip().lower()
+    match = str(alarm.get("match") or "").strip().casefold()
+    if alarm_type == "goal":
+        return (alarm_type, match)
+    market = str(alarm.get("market") or "").strip().upper()
+    if alarm_type == "threshold":
+        try:
+            target = float(alarm.get("value"))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(target):
+            return None
+        return (alarm_type, match, market, str(alarm.get("op") or ">"), target)
+    if alarm_type == "movement":
+        try:
+            pct = float(alarm.get("pct_change"))
+            window = int(alarm.get("window_minutes") or 5)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        direction = str(alarm.get("direction") or "down").strip().lower()
+        if not math.isfinite(pct):
+            return None
+        return (alarm_type, match, market, direction, pct, window)
+    return None
+
+
 def _alarm_condition(value, op, target):
     try:
         v = float(str(value).replace(",", "."))
@@ -1606,14 +1647,30 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
     now_ts = time.time()
     fired = []
     state_changed = False
-    match_key = "|".join(
-        str(row.get(key) or "").strip().casefold()
-        for key in ("date", "time", "home", "away")
-    )
+    match_key = _alarm_match_key(row)
+    seen_rule_signatures = {}
 
     for alarm_id, alarm in list(ALARMS.items()):
         if not isinstance(alarm, dict) or not _alarm_matches_match(alarm, row):
             continue
+
+        # Eski config dosyalarında aynı kural birden fazla ID ile bulunabilir.
+        # İlk kuralı çalıştır; durumunu eşdeğer kayıtlara da aktar ki ilk kayıt
+        # silinirse ikinci kayıt aynı aktif koşul için tekrar alarm üretmesin.
+        rule_signature = _alarm_rule_signature(alarm)
+        if rule_signature is not None and rule_signature in seen_rule_signatures:
+            canonical_alarm = seen_rule_signatures[rule_signature]
+            if "_active_conditions" in canonical_alarm:
+                alarm["_active_conditions"] = dict(
+                    canonical_alarm.get("_active_conditions") or {}
+                )
+            if "_last_goal_by_match" in canonical_alarm:
+                alarm["_last_goal_by_match"] = dict(
+                    canonical_alarm.get("_last_goal_by_match") or {}
+                )
+            continue
+        if rule_signature is not None:
+            seen_rule_signatures[rule_signature] = alarm
 
         alarm_type = alarm.get("type", "threshold")
         market = alarm.get("market")
@@ -4143,6 +4200,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             with LOCK:
+                new_signature = _alarm_rule_signature(alarm_data)
+                duplicate = next(
+                    (
+                        existing for existing in ALARMS.values()
+                        if _alarm_rule_signature(existing) == new_signature
+                    ),
+                    None,
+                )
+                if duplicate is not None:
+                    payload = json.dumps({
+                        "error": "Aynı alarm kuralı zaten kayıtlı.",
+                        "alarms": ALARMS,
+                    }, ensure_ascii=False).encode("utf-8")
+                    self._send(409, "application/json; charset=utf-8", payload)
+                    return
+
                 alarm_id = _alarm_id()
                 alarm_data.update({
                     "id": alarm_id,
