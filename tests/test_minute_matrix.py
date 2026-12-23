@@ -28,6 +28,7 @@ def _setup_paths(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "WS_LOG_PATH", str(out_dir / "canli_ws_log.jsonl"))
     monkeypatch.setattr(srv, "WS_STATE_PATH", str(out_dir / "canli_dakikalar.json"))
     monkeypatch.setattr(srv, "ALARMS_PATH", str(out_dir / "alarms.json"))
+    monkeypatch.setattr(srv, "DB_PATH", str(out_dir / "exor.db"))
 
     return out_dir
 
