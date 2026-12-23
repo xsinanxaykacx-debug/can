@@ -121,6 +121,13 @@ def init_db(db_path):
         conn.execute(
             "DELETE FROM alarms_fired WHERE LOWER(TRIM(COALESCE(source, ''))) = 'test'"
         )
+        # Önceki alarm unit testi, DB bağlantısı izole edilmediği için bu
+        # sentetik kaydı yanlışlıkla source=rest olarak üretim DB'sine yazdı.
+        conn.execute(
+            "DELETE FROM alarms_fired "
+            "WHERE match_text = 'A - B' "
+            "AND LOWER(TRIM(COALESCE(source, ''))) = 'rest'"
+        )
     return conn
 
 
