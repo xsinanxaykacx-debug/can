@@ -105,40 +105,6 @@ def test_committed_json_migrates_to_isolated_sqlite_without_loss(tmp_path):
         db.close_all()
 
 
-def test_committed_xlsx_matches_json_match_rows_and_schema():
-    openpyxl = pytest.importorskip("openpyxl")
-    rows = _json_rows()
-    json_keys = _assert_unique_keys(rows, "JSON")
-
-    assert COMMITTED_XLSX_PATH.is_file(), (
-        f"Tracked XLSX artifact missing: {COMMITTED_XLSX_PATH}"
-    )
-    workbook = openpyxl.load_workbook(
-        COMMITTED_XLSX_PATH, read_only=True, data_only=True
-    )
-    try:
-        assert "Canli_DK" in workbook.sheetnames
-        sheet = workbook["Canli_DK"]
-        expected_columns = 7 + len(srv.FIXED_MINUTE_KEYS) * (
-            len([column for column in srv.DK_COLS if column != "MIN"])
-        )
-        assert sheet.max_column == expected_columns
-
-        headers = [sheet.cell(2, column).value for column in range(1, 8)]
-        assert headers == ["Tarih", "Saat", "Lig", "Ev", "Dep", "Son_Skor", "DK"]
-
-        excel_keys = set()
-        for values in sheet.iter_rows(min_row=3, max_col=7, values_only=True):
-            if values[0] is None:
-                continue
-            excel_keys.add(_key(values[0], values[1], values[3], values[4]))
-
-        assert excel_keys == json_keys
-        assert sheet.max_row - 2 == len(rows)
-    finally:
-        workbook.close()
-
-
 def test_json_export_round_trip_preserves_all_match_keys_and_minute_groups(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     rows = _json_rows()
@@ -160,5 +126,33 @@ def test_json_export_round_trip_preserves_all_match_keys_and_minute_groups(tmp_p
             if values[0] is not None
         }
         assert exported_keys == json_keys
+
+        market_columns = [column for column in srv.DK_COLS if column != "MIN"]
+        for row_index, source_row in enumerate(rows, start=3):
+            minute_map = source_row.get("dk") or {}
+            for minute_index, minute_key in enumerate(srv.FIXED_MINUTE_KEYS):
+                slot = minute_map.get(minute_key) or {}
+                first_column = 8 + minute_index * len(market_columns)
+                for field_index, field in enumerate(market_columns):
+                    raw = slot.get(field)
+                    actual = sheet.cell(
+                        row_index, first_column + field_index
+                    ).value
+                    if raw in (None, ""):
+                        assert actual in (None, ""), (
+                            f"{source_row.get('home')} - {source_row.get('away')} "
+                            f"{minute_key}/{field}: expected empty, got {actual!r}"
+                        )
+                    elif field == "SK":
+                        assert str(actual) == str(raw)
+                    else:
+                        try:
+                            expected = float(str(raw).replace(",", "."))
+                        except (TypeError, ValueError):
+                            expected = str(raw)
+                        assert actual == expected, (
+                            f"{source_row.get('home')} - {source_row.get('away')} "
+                            f"{minute_key}/{field}: expected {expected!r}, got {actual!r}"
+                        )
     finally:
         workbook.close()
