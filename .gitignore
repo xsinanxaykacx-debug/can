@@ -1,2 +1,7 @@
 KAYITLAR/exor-dk-saatlik-arsiv.json
 KAYITLAR/canli_ws_log.jsonl*
+KAYITLAR/alarms.json
+KAYITLAR/exor.db*
+__pycache__/
+*.py[cod]
+.pytest_cache/
