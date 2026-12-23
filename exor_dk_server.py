@@ -2761,7 +2761,8 @@ def ingest(events, source_label="iddaa"):
                                     last_snap.get("score", ""),
                                     last_snap.get("odds", {}),
                                 )
-                    _db_mark_inactive(conn, seen_keys, now_iso)
+                    if seen_keys:
+                        _db_mark_inactive(conn, seen_keys, now_iso)
                     conn.execute("COMMIT")
                 except Exception as exc:
                     try:
