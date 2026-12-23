@@ -624,5 +624,7 @@ def test_filter_url_supports_browser_history_navigation():
 def test_csv_export_client_verifies_server_filter_flags():
     assert "X-EXOR-Filter-Hide-Ended" in srv.HTML_PAGE
     assert "X-EXOR-Filter-Only-Goal" in srv.HTML_PAGE
+    assert 'X-EXOR-Filter-Query' in srv.HTML_PAGE
+    assert "decodedQuery!==(q.value||'').trim()" in srv.HTML_PAGE
     assert "exportHideEnded!==(hideEnded.checked?'1':'0')" in srv.HTML_PAGE
     assert "exportOnlyGoal!==(onlyGoal.checked?'1':'0')" in srv.HTML_PAGE
