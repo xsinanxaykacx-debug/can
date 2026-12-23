@@ -1,4 +1,5 @@
 import argparse
+from collections import deque
 import gzip
 import json
 import math
@@ -1380,6 +1381,36 @@ def _db_alarm(conn, event):
         dbmod.insert_alarm_fired(conn, event)
     except Exception as exc:
         print(f"[DB ALARM HATA] {exc}")
+
+
+def _read_ws_log_tail(limit=30):
+    """Son WebSocket ham kayıtlarını oku; limit en fazla 100 satırdır."""
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("limit 1 ile 100 arasında tam sayı olmalı") from None
+    if not 1 <= limit <= 100:
+        raise ValueError("limit 1 ile 100 arasında olmalı")
+
+    if not os.path.exists(WS_LOG_PATH):
+        return []
+
+    tail = deque(maxlen=limit)
+    with open(WS_LOG_PATH, "r", encoding="utf-8", errors="replace") as log_file:
+        for line in log_file:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+                if isinstance(entry, dict):
+                    tail.append(entry)
+                else:
+                    tail.append({"raw": line[:20000], "parse_error": "Kayıt JSON nesnesi değil"})
+            except json.JSONDecodeError:
+                tail.append({"raw": line[:20000], "parse_error": "Bozuk JSON satırı"})
+
+    return list(tail)
 
 
 # =========================================================
@@ -3494,6 +3525,37 @@ class Handler(BaseHTTPRequestHandler):
                 200,
                 "text/html; charset=utf-8",
                 STATS_PAGE.encode("utf-8")
+            )
+
+        elif path == "/api/ws-log":
+
+            try:
+                query = parse_qs(urlparse(self.path).query)
+                limit_raw = (query.get("limit") or ["30"])[0]
+                entries = _read_ws_log_tail(limit_raw)
+            except ValueError as exc:
+                self._send(
+                    400,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+            except OSError as exc:
+                self._send(
+                    500,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": f"WS log okunamadı: {exc}"}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+
+            payload = json.dumps(
+                {"count": len(entries), "entries": entries},
+                ensure_ascii=False
+            )
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                payload.encode("utf-8")
             )
 
         elif path == "/api/stats":
