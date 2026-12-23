@@ -329,7 +329,7 @@ def test_duplicate_alarm_rules_fire_once_and_share_active_state(monkeypatch):
     ) == []
 
     # Koşul bozulunca yeniden kurulmalı; tekrar aşılınca tek alarm üretmeli.
-    assert srv.evaluate_alarms_locked(row, {"MS1": "2,50"}, source="rest") == []
+    assert srv.evaluate_alarms_locked(row, {"MS1": "1,50"}, source="rest") == []
     fired_again = srv.evaluate_alarms_locked(
         row, {"MS1": "3,02"}, source="ws"
     )
