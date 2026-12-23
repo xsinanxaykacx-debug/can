@@ -1,4 +1,5 @@
 name: EXOR minute matrix tests
+# The pytest suite includes repository JSON -> isolated SQLite -> XLSX consistency checks.
 
 on:
   workflow_dispatch:
