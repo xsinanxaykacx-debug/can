@@ -2061,11 +2061,14 @@ def fetch_iddaa_live(custom_url=""):
                 else payload
             )
 
-            events = (
-                data.get("events")
-                if isinstance(data, dict)
-                else (data if isinstance(data, list) else [])
-            )
+            if isinstance(data, dict):
+                events = data.get("events")
+                if not isinstance(events, list):
+                    raise ValueError("Etkinlik yanıtında events listesi yok")
+            elif isinstance(data, list):
+                events = data
+            else:
+                raise ValueError("Etkinlik yanıtı liste veya events nesnesi değil")
 
             for event in events:
 
@@ -2177,9 +2180,12 @@ def fetch_iddaa_live(custom_url=""):
         except Exception:
             pass
 
-    if not merged and errors:
+    # İki kaynak uç noktasından biri başarısızsa dönen liste eksiktir.
+    # Kısmi listeyi ingest etmek, diğer uç noktadaki maçları yanlışlıkla
+    # pasif işaretleyebilir. Bu durumda tüm poll başarısız sayılır.
+    if errors:
         raise RuntimeError(
-            "İddaa erişilemedi: " + " | ".join(errors)
+            "İddaa verisi eksik veya erişilemedi: " + " | ".join(errors)
         )
 
     return list(merged.values())
@@ -2717,14 +2723,18 @@ def ingest(events, source_label="iddaa"):
 
         ended_now = 0
 
-        for key, row in MATRIX.items():
+        # Boş/şekilsiz poll sonucu maçların bittiğini kanıtlamaz.
+        # Yalnızca en az bir geçerli maç içeren başarılı veri seti,
+        # listede bulunmayan önceki maçları pasif yapabilir.
+        if seen_keys:
+            for key, row in MATRIX.items():
 
-            if key not in seen_keys:
+                if key not in seen_keys:
 
-                if row.get("active"):
-                    ended_now += 1
+                    if row.get("active"):
+                        ended_now += 1
 
-                row["active"] = False
+                    row["active"] = False
 
         save_json_locked()
 
