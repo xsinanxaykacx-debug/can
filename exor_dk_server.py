@@ -576,7 +576,8 @@ let LAST_DATA = {rows:[],log:'',running:false,alarms:{}};
 let SELECTED_KEY = '';
 let ACTIVE_CTRL = '';
 let ALARMS = {};
-let LAST_ALARM_EVENT_ID = '';
+const SEEN_ALARM_EVENT_IDS = new Set();
+let ALARM_EVENTS_INITIALIZED = false;
 let DETAIL_KEY = '';
 let SSE_SOURCE = null;
 let SSE_RECONNECT_TIMER = null;
@@ -1088,17 +1089,42 @@ function showToast(text){
  playBeep();
 }
 
+function handleAlarmEvent(ev){
+ if(!ev||!ev.id||SEEN_ALARM_EVENT_IDS.has(ev.id))return;
+ SEEN_ALARM_EVENT_IDS.add(ev.id);
+ if(SEEN_ALARM_EVENT_IDS.size>500){
+  const oldest=SEEN_ALARM_EVENT_IDS.values().next().value;
+  SEEN_ALARM_EVENT_IDS.delete(oldest);
+ }
+ showToast(`ALARM: ${ev.match} · ${ev.market} ${ev.value} (${ev.ts})`);
+}
+
+async function primeAlarmEvents(){
+ try{
+  const r=await fetch('/api/alarm-events');
+  if(!r.ok)return;
+  const data=await r.json();
+  for(const ev of data.events||[]){
+   if(ev&&ev.id)SEEN_ALARM_EVENT_IDS.add(ev.id);
+  }
+  ALARM_EVENTS_INITIALIZED=true;
+ }catch(e){}
+}
+
 async function pollAlarms(){
  try{
   const r=await fetch('/api/alarm-events');
   if(!r.ok)return;
   const data=await r.json();
   const events=data.events||[];
-  for(const ev of events){
-   if(ev.id===LAST_ALARM_EVENT_ID)continue;
-   LAST_ALARM_EVENT_ID=ev.id;
-   showToast(`ALARM: ${ev.match} · ${ev.market} ${ev.value} (${ev.ts})`);
+  if(!ALARM_EVENTS_INITIALIZED){
+   for(const ev of events){
+    if(ev&&ev.id)SEEN_ALARM_EVENT_IDS.add(ev.id);
+   }
+   ALARM_EVENTS_INITIALIZED=true;
+   return;
   }
+  for(const ev of events)handleAlarmEvent(ev);
  }catch(e){}
 }
 
@@ -1125,11 +1151,7 @@ function connectSSE(){
    if(msg.type==='state' && msg.payload){
     render(msg.payload);
    }else if(msg.type==='alarm' && msg.payload){
-    const ev=msg.payload;
-    if(ev.id!==LAST_ALARM_EVENT_ID){
-     LAST_ALARM_EVENT_ID=ev.id;
-     showToast(`ALARM: ${ev.match} · ${ev.market} ${ev.value} (${ev.ts})`);
-    }
+    handleAlarmEvent(msg.payload);
    }
   };
  }catch(e){
@@ -1149,6 +1171,7 @@ async function poll(){
 restoreFiltersFromUrl();
 poll();
 connectSSE();
+primeAlarmEvents();
 setInterval(poll,15000);
 setInterval(pollAlarms,10000);
 </script>
