@@ -12,7 +12,7 @@ import db  # noqa: E402
 def _event(source, alarm_id):
     return {
         "alarm_id": alarm_id,
-        "match": "A - B",
+        "match": "Real Fixture - Opponent",
         "league": "Test Lig",
         "market": "MS1",
         "value": "2,50",
@@ -40,6 +40,14 @@ def test_init_db_purges_legacy_test_alarms_only(tmp_path):
     db.close_all()
     conn = db.connect(path)
     db.insert_alarm_fired(conn, _event("rest", "real-1"))
+    # Önceki test_server alarm testi bu sahte kaydı source=rest ile yazmıştı.
+    conn.execute(
+        """INSERT INTO alarms_fired(
+            alarm_id, match_text, league, market, value, op, target, source, fired_at
+        ) VALUES(?,?,?,?,?,?,?,?,?)""",
+        ("fake-ab", "A - B", "L", "MS1", "2,50", ">", "2.0", "rest",
+         "2026-12-24T00:25:55"),
+    )
     # Eski sürümden kalmış test satırını guard'ı aşarak taklit et.
     conn.execute(
         """INSERT INTO alarms_fired(
