@@ -454,12 +454,12 @@ tbody tr.has-alarm .c0{
  <button class="btn-csv" onclick="downloadCsv(event)">CSV İndir</button>
 
  <input id="sec" type="number" value="50" min="5" max="300" style="width:72px" title="Zamanlayıcı (sn)">
- <input id="q" placeholder="Takım veya lig ara..." oninput="render(LAST_DATA)" style="width:185px">
+ <input id="q" placeholder="Takım veya lig ara..." oninput="onFilterChange()" style="width:185px">
 
  <label class="chk">Başlangıç <input id="archiveFrom" type="datetime-local" title="Başlangıç tarih ve saati"></label>
  <label class="chk">Bitiş <input id="archiveTo" type="datetime-local" title="Bitiş tarih ve saati"></label>
- <label class="chk"><input id="hideEnded" type="checkbox" checked onchange="render(LAST_DATA)"> Bitenleri Gizle</label>
- <label class="chk"><input id="onlyGoal" type="checkbox" onchange="render(LAST_DATA)"> Sadece Gol Olan</label>
+ <label class="chk"><input id="hideEnded" type="checkbox" checked onchange="onFilterChange()"> Bitenleri Gizle</label>
+ <label class="chk"><input id="onlyGoal" type="checkbox" onchange="onFilterChange()"> Sadece Gol Olan</label>
  <label class="chk"><input id="soundOn" type="checkbox" checked> Ses</label>
 </div>
 
@@ -656,9 +656,19 @@ async function downloadCsv(event){
  const link=document.querySelector('#downloadCsvLink')||document.querySelector('.btn-csv');
  if(link)link.style.pointerEvents='none';
  try{
-  const response=await fetch('/download-csv');
+  const params=new URLSearchParams({
+   q:(q.value||'').trim(),
+   hide_ended:hideEnded.checked?'1':'0',
+   only_goal:onlyGoal.checked?'1':'0'
+  });
+  const response=await fetch('/download-csv?'+params.toString());
   if(!response.ok){
    log.textContent=await response.text();
+   return;
+  }
+  const rowCount=response.headers.get('X-EXOR-Export-Rows');
+  if(rowCount===null){
+   log.textContent='Hata: Sunucu CSV filtrelerini doğrulayamadı; dosya indirilmedi.';
    return;
   }
   const blob=await response.blob();
@@ -670,12 +680,46 @@ async function downloadCsv(event){
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  log.textContent='CSV indirildi.';
+  log.textContent='CSV indirildi. Filtrelenmiş maç: '+rowCount;
  }catch(error){
   log.textContent='CSV indirme hatası: '+error;
  }finally{
   if(link)link.style.pointerEvents='';
  }
+}
+
+function restoreFiltersFromUrl(){
+ const params=new URLSearchParams(window.location.search);
+ const search=params.get('q');
+ if(search!==null)q.value=search;
+ const hide=params.get('hideEnded');
+ if(hide!==null)hideEnded.checked=hide!=='0';
+ const goals=params.get('onlyGoal');
+ if(goals!==null)onlyGoal.checked=goals==='1';
+ const from=params.get('from');
+ const to=params.get('to');
+ if(from!==null)document.querySelector('#archiveFrom').value=from;
+ if(to!==null)document.querySelector('#archiveTo').value=to;
+}
+
+function persistFiltersToUrl(){
+ const params=new URLSearchParams();
+ const search=(q.value||'').trim();
+ if(search)params.set('q',search);
+ params.set('hideEnded',hideEnded.checked?'1':'0');
+ params.set('onlyGoal',onlyGoal.checked?'1':'0');
+ const from=document.querySelector('#archiveFrom').value;
+ const to=document.querySelector('#archiveTo').value;
+ if(from)params.set('from',from);
+ if(to)params.set('to',to);
+ const query=params.toString();
+ const nextUrl=window.location.pathname+(query?'?'+query:'')+window.location.hash;
+ window.history.replaceState(null,'',nextUrl);
+}
+
+function onFilterChange(){
+ persistFiltersToUrl();
+ render(LAST_DATA);
 }
 
 function hasGoalChange(r){
@@ -1039,6 +1083,7 @@ async function poll(){
  }
 }
 
+restoreFiltersFromUrl();
 poll();
 connectSSE();
 setInterval(poll,15000);
@@ -2858,6 +2903,41 @@ def _csv_escape(value):
     return text
 
 
+def _row_has_goal_change(row):
+    dk_map = row.get("dk") or {}
+    score_values = []
+
+    def minute_order(value):
+        raw = str(value)
+        if raw == "PEN.":
+            return (999999, 0)
+        match = re.match(r"^(\\d+)(?:\\+(\\d+))?$", raw)
+        return (int(match.group(1)), int(match.group(2) or 0)) if match else (999998, 0)
+
+    for minute_key in sorted(dk_map, key=minute_order):
+        slot = dk_map.get(minute_key) or {}
+        score = slot.get("SK") if isinstance(slot, dict) else None
+        if score:
+            score_values.append(str(score))
+    return len(set(score_values)) > 1
+
+
+def filter_matrix_rows(rows, query="", hide_ended=True, only_goal=False):
+    needle = str(query or "").strip().casefold()
+    filtered = []
+    for row in rows:
+        if hide_ended and not row.get("active"):
+            continue
+        if only_goal and not _row_has_goal_change(row):
+            continue
+        if needle:
+            searchable = " ".join(str(row.get(key) or "") for key in ("league", "home", "away"))
+            if needle not in searchable.casefold():
+                continue
+        filtered.append(row)
+    return filtered
+
+
 def export_matrix_csv(rows):
     cols = [col for col in DK_COLS if col != "MIN"]
     header = ["Tarih", "Saat", "Lig", "Ev", "Dep", "Son_Skor", "DK"]
@@ -3379,9 +3459,22 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/download-csv":
 
             try:
+                query = parse_qs(urlparse(self.path).query)
+                needle = (query.get("q") or [""])[0]
+                hide_ended_raw = (query.get("hide_ended") or ["1"])[0].strip().lower()
+                only_goal_raw = (query.get("only_goal") or ["0"])[0].strip().lower()
+                if hide_ended_raw not in ("0", "1", "true", "false"):
+                    raise ValueError("hide_ended 0 veya 1 olmalı")
+                if only_goal_raw not in ("0", "1", "true", "false"):
+                    raise ValueError("only_goal 0 veya 1 olmalı")
+                hide_ended = hide_ended_raw in ("1", "true")
+                only_goal = only_goal_raw in ("1", "true")
                 with LOCK:
                     rows_snapshot = [dict(r) for r in MATRIX.values()]
-                data = export_matrix_csv(rows_snapshot)
+                filtered_rows = filter_matrix_rows(
+                    rows_snapshot, needle, hide_ended, only_goal
+                )
+                data = export_matrix_csv(filtered_rows)
             except Exception as exc:
                 self._send(500, "text/plain; charset=utf-8", str(exc).encode("utf-8"))
                 return
@@ -3396,6 +3489,10 @@ class Handler(BaseHTTPRequestHandler):
                 'attachment; filename="exor-dk-matris.csv"'
             )
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-EXOR-Export-Rows", str(len(filtered_rows)))
+            self.send_header("X-EXOR-Filter-Query", needle[:200])
+            self.send_header("X-EXOR-Filter-Hide-Ended", "1" if hide_ended else "0")
+            self.send_header("X-EXOR-Filter-Only-Goal", "1" if only_goal else "0")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
