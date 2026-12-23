@@ -459,3 +459,54 @@ def test_movement_alarm_does_not_require_threshold_value(monkeypatch):
     assert "-15.0%" in fired[0]["value"]
     srv.ALARMS.clear()
     srv.ALARM_EVENTS.clear()
+
+
+# =========================================================
+# UI filtreleri ve CSV dışa aktarımı
+# =========================================================
+
+def test_filter_matrix_rows_applies_search_and_hides_ended():
+    rows = [
+        {"league": "Premier League", "home": "Arsenal", "away": "Chelsea", "active": True, "dk": {}},
+        {"league": "Premier League", "home": "Liverpool", "away": "Everton", "active": False, "dk": {}},
+        {"league": "La Liga", "home": "Real Madrid", "away": "Sevilla", "active": True, "dk": {}},
+    ]
+    result = srv.filter_matrix_rows(rows, query="ARSENAL", hide_ended=True)
+    assert [row["home"] for row in result] == ["Arsenal"]
+
+
+def test_filter_matrix_rows_can_include_ended_matches():
+    rows = [
+        {"league": "L", "home": "A", "away": "B", "active": True, "dk": {}},
+        {"league": "L", "home": "C", "away": "D", "active": False, "dk": {}},
+    ]
+    assert len(srv.filter_matrix_rows(rows, hide_ended=False)) == 2
+
+
+def test_filter_matrix_rows_only_goal_matches():
+    rows = [
+        {"home": "Goal", "active": True, "dk": {
+            "9": {"SK": "0-0"}, "10": {"SK": "1-0"}, "11": {"SK": "1-0"}
+        }},
+        {"home": "No Goal", "active": True, "dk": {
+            "9": {"SK": "0-0"}, "10": {"SK": "0-0"}
+        }},
+        {"home": "No Data", "active": True, "dk": {}},
+    ]
+    result = srv.filter_matrix_rows(rows, hide_ended=False, only_goal=True)
+    assert [row["home"] for row in result] == ["Goal"]
+
+
+def test_filter_matrix_rows_combines_search_status_and_goal_filters():
+    rows = [
+        {"league": "Serie A", "home": "Roma", "away": "Lazio", "active": True,
+         "dk": {"1": {"SK": "0-0"}, "2": {"SK": "1-0"}}},
+        {"league": "Serie A", "home": "Milan", "away": "Inter", "active": False,
+         "dk": {"1": {"SK": "0-0"}, "2": {"SK": "1-0"}}},
+        {"league": "Serie A", "home": "Roma", "away": "Torino", "active": True,
+         "dk": {"1": {"SK": "0-0"}, "2": {"SK": "0-0"}}},
+    ]
+    result = srv.filter_matrix_rows(
+        rows, query="roma", hide_ended=True, only_goal=True
+    )
+    assert [(row["home"], row["away"]) for row in result] == [("Roma", "Lazio")]
