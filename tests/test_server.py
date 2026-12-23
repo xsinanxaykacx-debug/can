@@ -272,9 +272,22 @@ def test_evaluate_alarms_fires_and_cooldown(monkeypatch):
     assert len(fired) == 1
     assert fired[0]["market"] == "MS1"
 
-    # Cooldown: hemen tekrar tetiklenmez
+    # Koşul devam ederken REST/WS tekrarları bildirim üretmez.
     fired2 = srv.evaluate_alarms_locked(row, slot, source="rest")
+    fired3 = srv.evaluate_alarms_locked(row, slot, source="ws")
     assert len(fired2) == 0
+    assert len(fired3) == 0
+
+    # Koşul bozulursa alarm yeniden kurulmalı; tekrar gerçekleşince bir kez çalmalı.
+    assert srv.evaluate_alarms_locked(row, {"MS1": "1,50"}, source="rest") == []
+    fired4 = srv.evaluate_alarms_locked(row, slot, source="ws")
+    assert len(fired4) == 1
+    assert fired4[0]["source"] == "ws"
+
+    # Farklı maç aynı alarmı bağımsız tetikleyebilir.
+    other_row = {"league": "L", "home": "C", "away": "D"}
+    fired5 = srv.evaluate_alarms_locked(other_row, slot, source="rest")
+    assert len(fired5) == 1
 
     # Temizlik
     srv.ALARMS.clear()
@@ -458,6 +471,8 @@ def test_movement_alarm_does_not_require_threshold_value(monkeypatch):
     assert fired[0]["type"] == "movement"
     assert fired[0]["market"] == "MS1"
     assert "-15.0%" in fired[0]["value"]
+    # Hareket koşulu devam ettiği sürece sonraki REST/WS çağrıları susturulur.
+    assert srv.evaluate_alarms_locked(row, {"MS1": "1,70"}, source="ws") == []
     srv.ALARMS.clear()
     srv.ALARM_EVENTS.clear()
 
