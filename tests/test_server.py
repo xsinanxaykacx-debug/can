@@ -611,3 +611,18 @@ def test_filter_matrix_rows_combines_search_status_and_goal_filters():
         rows, query="roma", hide_ended=True, only_goal=True
     )
     assert [(row["home"], row["away"]) for row in result] == [("Roma", "Lazio")]
+
+
+
+def test_filter_url_supports_browser_history_navigation():
+    assert 'window.addEventListener(\'popstate\'' in srv.HTML_PAGE
+    assert "window.history[method]({exorFilters:true},'',nextUrl)" in srv.HTML_PAGE
+    assert 'function restoreFiltersFromUrl()' in srv.HTML_PAGE
+    assert 'function onSearchInput()' in srv.HTML_PAGE
+
+
+def test_csv_export_client_verifies_server_filter_flags():
+    assert "X-EXOR-Filter-Hide-Ended" in srv.HTML_PAGE
+    assert "X-EXOR-Filter-Only-Goal" in srv.HTML_PAGE
+    assert "exportHideEnded!==(hideEnded.checked?'1':'0')" in srv.HTML_PAGE
+    assert "exportOnlyGoal!==(onlyGoal.checked?'1':'0')" in srv.HTML_PAGE
