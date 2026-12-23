@@ -136,6 +136,7 @@ ALARM_EVENTS = []
 
 MOCK_DK = 1
 POLL_COUNT = 0
+MISSING_POLLS_TO_END = 3
 
 POLL_THREAD = None
 WS_THREAD = None
@@ -2653,6 +2654,7 @@ def ingest(events, source_label="iddaa"):
                     "last_dk": 0,
                     "last_poll": 0,
                     "last_score": "",
+                    "missing_polls": 0,
                     "active": True,
                     "dk": {},
                     "snapshots": [],
@@ -2660,6 +2662,7 @@ def ingest(events, source_label="iddaa"):
             )
 
             row["active"] = True
+            row["missing_polls"] = 0
 
             event_id = str(
                 event.get("event_id") or event.get("id") or ""
@@ -2723,18 +2726,23 @@ def ingest(events, source_label="iddaa"):
 
         ended_now = 0
 
-        # Boş/şekilsiz poll sonucu maçların bittiğini kanıtlamaz.
-        # Yalnızca en az bir geçerli maç içeren başarılı veri seti,
-        # listede bulunmayan önceki maçları pasif yapabilir.
-        if seen_keys:
+        # Yalnızca varsayılan İddaa uç noktalarının tam ve boş olmayan
+        # başarılı poll sonucu eksik maçlar için yokluk sayılır. Özel URL,
+        # mock, entegrasyon ve boş poll sonuçları bu sayacı ilerletmez.
+        if source_label == "iddaa" and seen_keys:
             for key, row in MATRIX.items():
+                if key in seen_keys or not row.get("active"):
+                    continue
 
-                if key not in seen_keys:
+                try:
+                    missing_polls = int(row.get("missing_polls") or 0) + 1
+                except (TypeError, ValueError):
+                    missing_polls = 1
+                row["missing_polls"] = missing_polls
 
-                    if row.get("active"):
-                        ended_now += 1
-
+                if missing_polls >= MISSING_POLLS_TO_END:
                     row["active"] = False
+                    ended_now += 1
 
         save_json_locked()
 
@@ -2762,7 +2770,11 @@ def ingest(events, source_label="iddaa"):
                                     last_snap.get("odds", {}),
                                 )
                     if seen_keys:
-                        _db_mark_inactive(conn, seen_keys, now_iso)
+                        active_keys = {
+                            key for key, row in MATRIX.items()
+                            if row.get("active")
+                        }
+                        _db_mark_inactive(conn, active_keys, now_iso)
                     conn.execute("COMMIT")
                 except Exception as exc:
                     try:
