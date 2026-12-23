@@ -2080,7 +2080,7 @@ def _handle_ws_frame(payload):
     except Exception as exc:
         print(f"[WS LOG HATA] {exc}")
 
-    if not records:
+    if not records and not finished_ids:
         return
 
     try:
