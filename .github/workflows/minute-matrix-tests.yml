@@ -1,5 +1,6 @@
 name: EXOR minute matrix tests
 # The pytest suite includes repository JSON -> isolated SQLite -> XLSX consistency checks.
+# Keep generated XLSX round-trip assertions in the non-streaming workbook mode.
 
 on:
   workflow_dispatch:
