@@ -1357,7 +1357,10 @@ def _normalize_alarm_payload(body):
         return alarm
     try:
         pct_change = float(body.get("pct_change"))
-        window_minutes = int(body.get("window_minutes"))
+        window_raw = float(body.get("window_minutes"))
+        if not math.isfinite(window_raw) or not window_raw.is_integer():
+            raise ValueError("Zaman penceresi tam sayı olmalı")
+        window_minutes = int(window_raw)
     except (ValueError, TypeError, OverflowError):
         raise ValueError("Hareket yüzdesi ve pencere sayısal olmalı") from None
     if not math.isfinite(pct_change) or not 0 < pct_change <= 1000:
