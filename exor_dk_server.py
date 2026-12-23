@@ -2911,7 +2911,7 @@ def _row_has_goal_change(row):
         raw = str(value)
         if raw == "PEN.":
             return (999999, 0)
-        match = re.match(r"^(\\d+)(?:\\+(\\d+))?$", raw)
+        match = re.match(r"^(\d+)(?:\+(\d+))?$", raw)
         return (int(match.group(1)), int(match.group(2) or 0)) if match else (999998, 0)
 
     for minute_key in sorted(dk_map, key=minute_order):
