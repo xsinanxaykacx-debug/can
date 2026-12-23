@@ -326,3 +326,57 @@ def test_seed_slot_does_not_overwrite_existing_stoppage_minute_data():
     assert slot["SK"] == "1-0"
     assert slot["MS1"] == "2,40"
 
+def test_websocket_maps_all_boundary_minutes_to_exact_slots(monkeypatch):
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
+    row = _make_row()
+    srv.MATRIX["2026-12-19|17:00|A|B"] = row
+
+    boundary_minutes = [
+        "90+1", "90+2", "91", "120", "120+1", "120+2", "PEN."
+    ]
+    for minute in boundary_minutes:
+        frame = json.dumps({
+            "target": "currentScore",
+            "arguments": [{"id": "123", "min": minute}],
+        })
+        srv._handle_ws_frame(frame)
+
+        expected_display = "PEN." if minute == "PEN." else f"{minute}'"
+        assert row["minute"] == minute
+        assert row["dk"][minute]["MIN"] == expected_display
+        assert srv.WS_MINUTES["123"]["minute"] == minute
+
+    # Önceki dakikaların skor ve oranları değişmeden kalmalı.
+    assert row["dk"]["65"]["SK"] == "1-0"
+    assert row["dk"]["65"]["MS1"] == "2,50"
+    for minute in boundary_minutes:
+        assert row["dk"][minute]["SK"] == "1-0"
+        assert row["dk"][minute]["MS1"] == "2,50"
+
+
+@pytest.mark.parametrize("minute, expected", [
+    ("90+1", "90+1"),
+    ("90+2", "90+2"),
+    ("91", "91"),
+    ("120", "120"),
+    ("120+1", "120+1"),
+    ("120+2", "120+2"),
+    ("PEN.", "PEN."),
+    ("90 + 2", "90+2"),
+])
+def test_websocket_normalizes_boundary_minute_payloads(monkeypatch, minute, expected):
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
+    row = _make_row()
+    srv.MATRIX["2026-12-19|17:00|A|B"] = row
+
+    frame = json.dumps({
+        "target": "currentScore",
+        "arguments": [{"id": "123", "min": minute}],
+    })
+    srv._handle_ws_frame(frame)
+
+    assert row["minute"] == expected
+    assert row["dk"][expected]["MIN"] == (
+        "PEN." if expected == "PEN." else f"{expected}'"
+    )
+
