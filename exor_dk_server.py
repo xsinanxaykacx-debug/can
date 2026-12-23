@@ -1570,7 +1570,13 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
         return []
 
     now_iso = datetime.now().isoformat(timespec="seconds")
+    now_ts = time.time()
     fired = []
+    state_changed = False
+    match_key = "|".join(
+        str(row.get(key) or "").strip().casefold()
+        for key in ("date", "time", "home", "away")
+    )
 
     for alarm_id, alarm in list(ALARMS.items()):
         if not isinstance(alarm, dict) or not _alarm_matches_match(alarm, row):
@@ -1580,6 +1586,8 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
         market = alarm.get("market")
         op = alarm.get("op")
         target = alarm.get("value")
+        condition_met = False
+        raw_value = None
 
         if alarm_type == "goal":
             if not goal_changed:
@@ -1588,6 +1596,12 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
             raw_value = str(row.get("last_score") or slot.get("SK") or "")
             if not raw_value:
                 continue
+            last_goal = alarm.get("_last_goal_by_match") or {}
+            if last_goal.get(match_key) == raw_value:
+                continue
+            last_goal[match_key] = raw_value
+            alarm["_last_goal_by_match"] = last_goal
+            state_changed = True
 
         elif alarm_type == "movement":
             if market not in MARKETS:
@@ -1621,29 +1635,39 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
             if first_v <= 0:
                 continue
             pct = (last_v - first_v) / first_v * 100.0
-            cond = (
+            condition_met = (
                 (direction == "down" and pct <= -abs(pct_target))
                 or (direction == "up" and pct >= abs(pct_target))
             )
-            if not cond:
-                continue
             raw_value = f"{first_v:.2f}→{last_v:.2f} ({pct:+.1f}%)"
 
         elif alarm_type == "threshold":
             if market not in MARKETS or op not in (">", "<") or target is None:
                 continue
             raw_value = slot.get(market)
-            if raw_value in (None, "") or not _alarm_condition(raw_value, op, target):
+            if raw_value in (None, ""):
                 continue
+            condition_met = _alarm_condition(raw_value, op, target)
         else:
             continue
 
-        last_fired = alarm.get("last_fired_ts") or 0
-        now_ts = time.time()
-        if now_ts - float(last_fired) < 60:
-            continue
-        alarm["last_fired_ts"] = now_ts
-        alarm["last_fired_at"] = now_iso
+        if alarm_type in ("threshold", "movement"):
+            active_conditions = alarm.get("_active_conditions") or {}
+            was_active = bool(active_conditions.get(match_key, False))
+            if not condition_met:
+                if was_active:
+                    active_conditions.pop(match_key, None)
+                    alarm["_active_conditions"] = active_conditions
+                    state_changed = True
+                continue
+            # REST ve WS aynı koşulu görürse ikinci kaynak tekrar bildirim üretmez.
+            if was_active:
+                continue
+            active_conditions[match_key] = True
+            while len(active_conditions) > 500:
+                active_conditions.pop(next(iter(active_conditions)))
+            alarm["_active_conditions"] = active_conditions
+            state_changed = True
 
         event = {
             "id": f"{alarm_id}-{int(now_ts * 1000)}",
@@ -1673,13 +1697,10 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
         if conn is not None:
             _db_alarm(conn, event)
 
-    if fired:
+    if fired or state_changed:
         save_alarms_locked()
     return fired
 
-# =========================================================
-# WEBSOCKET GERÇEK DAKİKA
-# =========================================================
 
 def _normalize_minute(value):
     if value is None or isinstance(value, bool):
