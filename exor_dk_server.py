@@ -1407,7 +1407,7 @@ def _alarm_condition(value, op, target):
     return False
 
 
-def evaluate_alarms_locked(row, slot, source="rest"):
+def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
     if not ALARMS:
         return []
 
@@ -1415,27 +1415,33 @@ def evaluate_alarms_locked(row, slot, source="rest"):
     fired = []
 
     for alarm_id, alarm in list(ALARMS.items()):
-        if not isinstance(alarm, dict):
+        if not isinstance(alarm, dict) or not _alarm_matches_match(alarm, row):
             continue
 
-        if not _alarm_matches_match(alarm, row):
-            continue
-
+        alarm_type = alarm.get("type", "threshold")
         market = alarm.get("market")
         op = alarm.get("op")
         target = alarm.get("value")
 
-        if not market:
-            continue
-
-        alarm_type = alarm.get("type", "threshold")
-
-        if alarm_type == "movement":
-            if target is None:
+        if alarm_type == "goal":
+            if not goal_changed:
                 continue
-            window = int(alarm.get("window_minutes") or 5)
-            pct_target = float(alarm.get("pct_change") or 10)
+            market = "GOL"
+            raw_value = str(row.get("last_score") or slot.get("SK") or "")
+            if not raw_value:
+                continue
+
+        elif alarm_type == "movement":
+            if market not in MARKETS:
+                continue
+            try:
+                window = int(alarm.get("window_minutes") or 5)
+                pct_target = float(alarm.get("pct_change") or 10)
+            except (ValueError, TypeError, OverflowError):
+                continue
             direction = alarm.get("direction", "down")
+            if not math.isfinite(pct_target) or not 0 < pct_target <= 1000:
+                continue
             conn_mv = _db_conn()
             if conn_mv is None:
                 continue
@@ -1464,59 +1470,55 @@ def evaluate_alarms_locked(row, slot, source="rest"):
             if not cond:
                 continue
             raw_value = f"{first_v:.2f}→{last_v:.2f} ({pct:+.1f}%)"
-        else:
-            if not op or target is None:
+
+        elif alarm_type == "threshold":
+            if market not in MARKETS or op not in (">", "<") or target is None:
                 continue
             raw_value = slot.get(market)
-            if raw_value in (None, ""):
+            if raw_value in (None, "") or not _alarm_condition(raw_value, op, target):
                 continue
-            if not _alarm_condition(raw_value, op, target):
-                continue
+        else:
+            continue
 
         last_fired = alarm.get("last_fired_ts") or 0
         now_ts = time.time()
         if now_ts - float(last_fired) < 60:
             continue
-
         alarm["last_fired_ts"] = now_ts
         alarm["last_fired_at"] = now_iso
 
         event = {
             "id": f"{alarm_id}-{int(now_ts * 1000)}",
             "alarm_id": alarm_id,
+            "type": alarm_type,
             "match": f"{row.get('home','')} - {row.get('away','')}",
             "league": row.get("league", ""),
             "market": market,
             "value": raw_value,
-            "op": op if alarm_type != "movement" else "~",
-            "target": target if alarm_type != "movement" else alarm.get("pct_change"),
+            "op": op if alarm_type == "threshold" else ("~" if alarm_type == "movement" else "!="),
+            "target": target if alarm_type == "threshold" else (
+                alarm.get("pct_change") if alarm_type == "movement" else "gol değişimi"
+            ),
             "source": source,
             "ts": now_iso,
         }
-
         ALARM_EVENTS.append(event)
         if len(ALARM_EVENTS) > 200:
             del ALARM_EVENTS[:-200]
-
         fired.append(event)
-        print(
-            f"[ALARM] {event['match']} · {market}={raw_value} "
-            f"({alarm_type}) · {source}"
-        )
-
+        print(f"[ALARM] {event['match']} · {market}={raw_value} ({alarm_type}) · {source}")
         try:
             BUS.publish("alarm", event)
         except Exception:
             pass
-
         conn = _db_conn()
         if conn is not None:
             _db_alarm(conn, event)
 
     if fired:
         save_alarms_locked()
-
     return fired
+
 # =========================================================
 # WEBSOCKET GERÇEK DAKİKA
 # =========================================================
@@ -2615,14 +2617,13 @@ def ingest(events, source_label="iddaa"):
 
             score = _extract_live_score(event)
 
+            goal_changed = bool(
+                score and row.get("last_score") and row["last_score"] != score
+            )
+            if goal_changed:
+                goal_events += 1
+
             if score:
-
-                if (
-                    row.get("last_score")
-                    and row["last_score"] != score
-                ):
-                    goal_events += 1
-
                 row["last_score"] = score
                 slot["SK"] = score
 
@@ -2645,7 +2646,9 @@ def ingest(events, source_label="iddaa"):
             if len(row["snapshots"]) > 240:
                 del row["snapshots"][:-240]
 
-            hits = evaluate_alarms_locked(row, slot, source="rest")
+            hits = evaluate_alarms_locked(
+                row, slot, source="rest", goal_changed=goal_changed
+            )
             alarm_hits += len(hits)
 
             cnt += 1
@@ -3591,60 +3594,28 @@ class Handler(BaseHTTPRequestHandler):
 
         elif path == "/api/alarms":
 
-            match = str(body.get("match") or "").strip()
-            market = str(body.get("market") or "").strip()
-            op = str(body.get("op") or ">").strip()
-            value = body.get("value")
-
-            if market not in MARKETS:
-                self._send(
-                    400,
-                    "application/json; charset=utf-8",
-                    b'{"error":"Gecersiz market"}'
-                )
-                return
-
             try:
-                value_num = float(value)
-            except (ValueError, TypeError):
-                self._send(
-                    400,
-                    "application/json; charset=utf-8",
-                    b'{"error":"Gecersiz deger"}'
-                )
-                return
-
-            if op not in (">", "<"):
-                self._send(
-                    400,
-                    "application/json; charset=utf-8",
-                    b'{"error":"Gecersiz karsilastirma"}'
-                )
+                alarm_data = _normalize_alarm_payload(body)
+            except ValueError as exc:
+                payload = json.dumps({"error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                self._send(400, "application/json; charset=utf-8", payload)
                 return
 
             with LOCK:
                 alarm_id = _alarm_id()
-                ALARMS[alarm_id] = {
+                alarm_data.update({
                     "id": alarm_id,
-                    "match": match,
-                    "market": market,
-                    "op": op,
-                    "value": value_num,
                     "created_at": datetime.now().isoformat(timespec="seconds"),
                     "last_fired_ts": 0,
                     "last_fired_at": "",
-                }
+                })
+                ALARMS[alarm_id] = alarm_data
                 save_alarms_locked()
                 payload = json.dumps(
-                    {"alarms": ALARMS, "id": alarm_id},
-                    ensure_ascii=False
+                    {"alarms": ALARMS, "id": alarm_id}, ensure_ascii=False
                 )
 
-            self._send(
-                200,
-                "application/json; charset=utf-8",
-                payload.encode("utf-8")
-            )
+            self._send(200, "application/json; charset=utf-8", payload.encode("utf-8"))
             return
 
         else:
