@@ -220,3 +220,109 @@ def test_seed_slot_does_not_overwrite_existing():
     srv._seed_minute_slot(row, "66", "10:01")
     assert row["dk"]["66"]["SK"] == "1-0"
     assert row["dk"]["65"]["SK"] == "1-0"
+
+# =========================================================
+# Gercek dakika sinir degerleri ve sabit matris sirasi
+# =========================================================
+
+@pytest.mark.parametrize("raw, expected", [
+    ("90+1", "90+1"),
+    ("90+2", "90+2"),
+    ("91", "91"),
+    ("92", "92"),
+    ("119", "119"),
+    ("120", "120"),
+    ("120+1", "120+1"),
+    ("120+2", "120+2"),
+    ("PEN", "PEN."),
+    ("PEN.", "PEN."),
+    ("penalties", "PEN."),
+    ("90+1'", "90+1"),
+])
+def test_normalize_minute_boundary_values(raw, expected):
+    assert srv._normalize_minute(raw) == expected
+
+
+@pytest.mark.parametrize("raw", [
+    None, True, False, "", "90+abc", "90++1", "-1", "181", "181+1",
+    "90 + 2", "PENALTY TIME",
+])
+def test_normalize_minute_rejects_invalid_values(raw):
+    assert srv._normalize_minute(raw) is None
+
+
+def test_fixed_minute_columns_have_expected_order_and_count():
+    expected = (
+        [str(value) for value in range(1, 91)]
+        + [f"90+{value}" for value in range(1, 11)]
+        + [str(value) for value in range(91, 121)]
+        + ["120+1", "120+2", "PEN."]
+    )
+    assert len(srv.FIXED_MINUTE_KEYS) == 133
+    assert srv.FIXED_MINUTE_KEYS == expected
+    assert len(set(srv.FIXED_MINUTE_KEYS)) == 133
+
+
+def test_minute_sort_orders_stoppage_extra_time_and_penalties():
+    values = ["PEN.", "120+2", "91", "90+2", "120", "90+1", "120+1", "90"]
+    assert sorted(values, key=srv._minute_sort_key) == [
+        "90", "90+1", "90+2", "91", "120", "120+1", "120+2", "PEN."
+    ]
+
+
+def test_seed_slot_carries_values_into_120_plus_two_without_overwrite():
+    row = {
+        "dk": {
+            "120": {"SK": "2-1", "MS1": "1,85", "2,5Ü": "1,72", "ts": "12:00"},
+            "120+1": {"SK": "2-1", "MS1": "1,80", "2,5Ü": "1,68", "ts": "12:01"},
+        }
+    }
+    slot = srv._seed_minute_slot(row, "120+2", "12:02")
+    assert row["dk"]["120+1"]["MS1"] == "1,80"
+    assert slot["SK"] == "2-1"
+    assert slot["MS1"] == "1,80"
+    assert slot["2,5Ü"] == "1,68"
+    assert slot["ts"] == "12:02"
+
+
+def test_seed_slot_penalty_phase_carries_last_extra_time_values():
+    row = {
+        "dk": {
+            "120+2": {"SK": "3-2", "MS2": "4,10", "KGV": "1,25", "ts": "12:10"}
+        }
+    }
+    slot = srv._seed_minute_slot(row, "PEN.", "12:11")
+    assert slot["SK"] == "3-2"
+    assert slot["MS2"] == "4,10"
+    assert slot["KGV"] == "1,25"
+    assert slot["ts"] == "12:11"
+
+
+def test_seed_slot_transition_from_stoppage_to_extra_time_preserves_values():
+    row = {
+        "dk": {
+            "90+10": {"SK": "1-1", "MSX": "2,90", "1,5Ü": "1,40", "ts": "12:20"}
+        }
+    }
+    slot = srv._seed_minute_slot(row, "91", "12:21")
+    assert slot["SK"] == "1-1"
+    assert slot["MSX"] == "2,90"
+    assert slot["1,5Ü"] == "1,40"
+    assert slot["ts"] == "12:21"
+
+
+def test_seed_slot_does_not_overwrite_existing_stoppage_minute_data():
+    row = {
+        "dk": {
+            "90+1": {"SK": "0-0", "MS1": "2,10", "ts": "12:30"},
+            "90+2": {"SK": "1-0", "MS1": "2,40", "ts": "12:31"},
+        }
+    }
+    slot = srv._seed_minute_slot(row, "90+3", "12:32")
+    assert row["dk"]["90+1"]["SK"] == "0-0"
+    assert row["dk"]["90+1"]["MS1"] == "2,10"
+    assert row["dk"]["90+2"]["SK"] == "1-0"
+    assert row["dk"]["90+2"]["MS1"] == "2,40"
+    assert slot["SK"] == "1-0"
+    assert slot["MS1"] == "2,40"
+
