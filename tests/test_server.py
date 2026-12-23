@@ -448,6 +448,70 @@ def test_find_current_score_list():
     assert ("2", "20") in result
 
 
+def test_live_terminal_ws_frame_blocks_late_minute_updates(tmp_path, monkeypatch):
+    ws_log_path = tmp_path / "canli_ws_log.jsonl"
+    ws_state_path = tmp_path / "canli_dakikalar.json"
+    monkeypatch.setattr(srv, "WS_LOG_PATH", str(ws_log_path))
+    monkeypatch.setattr(srv, "WS_STATE_PATH", str(ws_state_path))
+    monkeypatch.setattr(srv, "save_json_locked", lambda: None)
+    monkeypatch.setattr(srv, "state_payload_locked", lambda: "{}")
+    monkeypatch.setattr(srv, "HAS_DB", False)
+    monkeypatch.setattr(srv.BUS, "publish", lambda *_args, **_kwargs: None)
+
+    srv.MATRIX.clear()
+    srv.WS_MINUTES.clear()
+    srv.FINISHED_EVENT_IDS.clear()
+    srv.MATRIX["match"] = {
+        "event_id": "3490422",
+        "active": True,
+        "status": "live",
+        "minute": "96",
+        "minute_source": "websocket",
+        "missing_polls": 0,
+        "snapshots": [{"minute": "96"}],
+        "dk": {"96": {"MIN": "96"}},
+    }
+    srv.WS_MINUTES["3490422"] = {"minute": "96", "updated_at": "before"}
+
+    # Terminal marker and minute arrive in the same SignalR frame.
+    srv._handle_ws_frame(json.dumps({
+        "type": 1,
+        "target": "currentScore",
+        "arguments": [{
+            "sid": 1, "id": 3490422, "s": 6, "min": 97
+        }],
+    }))
+
+    row = srv.MATRIX["match"]
+    assert "3490422" in srv.FINISHED_EVENT_IDS
+    assert "3490422" not in srv.WS_MINUTES
+    assert row["status"] == "ended"
+    assert row["active"] is False
+    assert row["minute"] == "96"
+    assert row["minute_source"] == "none"
+    assert len(row["snapshots"]) == 1
+
+    # A delayed nonterminal minute frame must not reopen or update the match.
+    srv._handle_ws_frame(json.dumps({
+        "type": 1,
+        "target": "currentScore",
+        "arguments": [{
+            "sid": 1, "id": 3490422, "min": 98
+        }],
+    }))
+
+    assert row["status"] == "ended"
+    assert row["active"] is False
+    assert row["minute"] == "96"
+    assert row["minute_source"] == "none"
+    assert "3490422" not in srv.WS_MINUTES
+    assert len(row["snapshots"]) == 1
+
+    srv.MATRIX.clear()
+    srv.WS_MINUTES.clear()
+    srv.FINISHED_EVENT_IDS.clear()
+
+
 def test_ingest_does_not_reactivate_terminal_event(monkeypatch):
     monkeypatch.setattr(srv, "save_json_locked", lambda: None)
     monkeypatch.setattr(srv, "HAS_DB", False)
