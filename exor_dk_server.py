@@ -699,7 +699,10 @@ async function downloadCsv(event){
   const rowCount=response.headers.get('X-EXOR-Export-Rows');
   const exportHideEnded=response.headers.get('X-EXOR-Filter-Hide-Ended');
   const exportOnlyGoal=response.headers.get('X-EXOR-Filter-Only-Goal');
-  if(rowCount===null||exportHideEnded!==(hideEnded.checked?'1':'0')||exportOnlyGoal!==(onlyGoal.checked?'1':'0')){
+  const exportQuery=response.headers.get('X-EXOR-Filter-Query');
+  let decodedQuery='';
+  try{decodedQuery=decodeURIComponent(exportQuery||'');}catch(e){}
+  if(rowCount===null||exportHideEnded!==(hideEnded.checked?'1':'0')||exportOnlyGoal!==(onlyGoal.checked?'1':'0')||decodedQuery!==(q.value||'').trim()){
    log.textContent='Hata: Sunucu CSV filtrelerini doğrulayamadı; dosya indirilmedi.';
    return;
   }
