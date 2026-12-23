@@ -137,3 +137,108 @@ def test_websocket_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path)
         assert minute_values["MS1"] is None
     finally:
         workbook.close()
+
+def test_repeated_websocket_updates_and_score_changes_keep_snapshot_history(
+    isolated_pipeline,
+):
+    paths = isolated_pipeline
+
+    def send_minute(minute):
+        frame = json.dumps({
+            "target": "currentScore",
+            "arguments": [{"id": "integration-456", "min": minute}],
+        })
+        srv._handle_ws_frame(frame)
+
+    def event(score, odd):
+        return {
+            "event_id": "integration-456",
+            "date": "2026-12-23",
+            "time": "21:30",
+            "league": "Integration League",
+            "home": "Snapshot Home",
+            "away": "Snapshot Away",
+            "sc": {"score": score},
+            "m": [{
+                "st": 4,
+                "sov": "",
+                "o": [
+                    {"n": "1", "odd": odd},
+                    {"n": "0", "odd": 3.2},
+                    {"n": "2", "odd": 4.1},
+                ],
+            }],
+        }
+
+    # First observation creates the match and its first persisted snapshot.
+    send_minute("65")
+    send_minute("65")  # duplicate WS delivery must remain idempotent
+    srv.ingest([event("0-0", 2.10)], source_label="integration-test")
+
+    # A repeated WS minute is delivered twice; the DB minute slot is an upsert,
+    # not a duplicate row. The next REST poll still creates one new snapshot.
+    send_minute("66")
+    send_minute("66")
+    srv.ingest([event("0-0", 2.05)], source_label="integration-test")
+
+    # Score changes at the next minute and must be reflected in the new slot
+    # and snapshot without replacing the earlier score history.
+    send_minute("67")
+    send_minute("67")
+    srv.ingest([event("1-0", 1.92)], source_label="integration-test")
+
+    key = "2026-12-23|21:30|Snapshot Home|Snapshot Away"
+    row = srv.MATRIX[key]
+    assert row["minute"] == "67"
+    assert row["last_score"] == "1-0"
+    assert row["dk"]["65"]["SK"] == "0-0"
+    assert row["dk"]["66"]["SK"] == "0-0"
+    assert row["dk"]["67"]["SK"] == "1-0"
+    assert len(row["snapshots"]) == 3
+
+    with paths["JSON_PATH"].open(encoding="utf-8") as handle:
+        payload = json.load(handle)
+    saved = payload["rows"][0]
+    assert saved["minute"] == "67"
+    assert [snap["score"] for snap in saved["snapshots"]] == [
+        "0-0", "0-0", "1-0"
+    ]
+
+    conn = sqlite3.connect(paths["DB_PATH"])
+    try:
+        match_id, minute, score = conn.execute(
+            """SELECT id, minute, last_score FROM matches
+               WHERE event_id=?""",
+            ("integration-456",),
+        ).fetchone()
+        assert (minute, score) == ("67", "1-0")
+
+        slots = conn.execute(
+            """SELECT minute_key, sk FROM minute_slots
+               WHERE match_id=? ORDER BY minute_key""",
+            (match_id,),
+        ).fetchall()
+        assert slots == [("65", "0-0"), ("66", "0-0"), ("67", "1-0")]
+
+        snapshots = conn.execute(
+            """SELECT minute_key, score, odds_json FROM odds_snapshots
+               WHERE match_id=? ORDER BY id""",
+            (match_id,),
+        ).fetchall()
+        assert len(snapshots) == 3
+        assert [(item[0], item[1]) for item in snapshots] == [
+            ("65", "0-0"), ("66", "0-0"), ("67", "1-0")
+        ]
+        assert [json.loads(item[2])["MS1"] for item in snapshots] == [
+            "2,10", "2,05", "1,92"
+        ]
+
+        # Re-delivered WS frames must not create duplicate minute-slot rows.
+        slot_count = conn.execute(
+            "SELECT COUNT(*) FROM minute_slots WHERE match_id=?",
+            (match_id,),
+        ).fetchone()[0]
+        assert slot_count == 3
+    finally:
+        conn.close()
+
