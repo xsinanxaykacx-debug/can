@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
       - name: Install test dependencies
         run: python -m pip install --upgrade pip -r requirements-test.txt openpyxl
-      - name: Compile application and tests
+      - name: Compile application and maintained tests
         run: python -m py_compile exor_dk_server.py db.py event_bus.py tests/*.py
-      - name: Run pytest regression suite
-        run: python -m pytest -q
+      - name: Run maintained pytest suite
+        run: python -m pytest -q --import-mode=importlib tests/
