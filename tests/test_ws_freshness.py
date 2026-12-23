@@ -22,6 +22,13 @@ def isolated_ws_state(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "POLL_COUNT", 0)
     srv.MATRIX.clear()
     srv.WS_MINUTES.clear()
+    srv.WS_STATUS.clear()
+    srv.WS_STATUS.update({
+        "state": "stopped", "last_frame_at": None, "last_score_at": None,
+        "last_error": "", "last_error_at": None, "connected_at": None,
+        "reconnect_attempt": 0, "frames_received": 0, "score_frames": 0,
+        "websocket_url": "",
+    })
     yield out
     srv.MATRIX.clear()
     srv.WS_MINUTES.clear()
@@ -126,3 +133,35 @@ def test_current_score_frame_reactivates_known_match_after_rest_misses(
     assert row["active"] is True
     assert row["missing_polls"] == 0
     assert row["minute"] == "71"
+
+
+
+def test_websocket_frame_updates_connection_diagnostics(isolated_ws_state):
+    srv._ws_status_update(state="connected", websocket_url="wss://example.test/socket")
+
+    srv._handle_ws_frame(json.dumps({
+        "target": "currentScore",
+        "arguments": [{"id": "ws-101", "min": 72}],
+    }))
+
+    status = srv._ws_status_snapshot()
+    assert status["state"] == "connected"
+    assert status["websocket_url"] == "wss://example.test/socket"
+    assert status["frames_received"] == 1
+    assert status["score_frames"] == 1
+    assert status["last_frame_at"]
+    assert status["last_score_at"]
+
+
+def test_state_payload_exposes_websocket_health(isolated_ws_state):
+    srv._ws_status_update(
+        state="reconnecting",
+        reconnect_attempt=3,
+        last_error="temporary network failure",
+    )
+
+    payload = json.loads(srv.state_payload_locked())
+
+    assert payload["ws_status"]["state"] == "reconnecting"
+    assert payload["ws_status"]["reconnect_attempt"] == 3
+    assert payload["ws_status"]["last_error"] == "temporary network failure"
