@@ -1888,6 +1888,12 @@ def _handle_ws_frame(payload):
             )
 
 
+def _ws_retry_delay(failures):
+    """Exponential reconnect backoff, capped to keep recovery responsive."""
+    failures = max(1, int(failures))
+    return min(2 ** (failures - 1), 30)
+
+
 def websocket_capture_loop():
     if not HAS_PLAYWRIGHT:
         print("[WS] Playwright kurulu değil. Dakika yakalama kapalı.")
@@ -1898,36 +1904,78 @@ def websocket_capture_loop():
         f"(headless={WS_HEADLESS})"
     )
 
-    try:
-        with sync_playwright() as p:
+    failures = 0
 
-            browser = p.chromium.launch(headless=WS_HEADLESS)
-            context = browser.new_context()
-            page = context.new_page()
+    while not WS_STOP.is_set():
+        browser = None
+        context = None
 
-            def on_websocket(ws):
-                print(f"[WS BAĞLANTI] {ws.url}")
-                ws.on("framereceived", _handle_ws_frame)
+        try:
+            with sync_playwright() as p:
+                try:
+                    browser = p.chromium.launch(headless=WS_HEADLESS)
+                    context = browser.new_context()
+                    page = context.new_page()
+                    connection_closed = threading.Event()
 
-            page.on("websocket", on_websocket)
+                    def on_websocket(ws):
+                        print(f"[WS BAĞLANTI] {ws.url}")
+                        ws.on("framereceived", _handle_ws_frame)
+                        ws.on(
+                            "close",
+                            lambda: (
+                                print(f"[WS KAPANDI] {ws.url}"),
+                                connection_closed.set()
+                            )
+                        )
 
-            page.goto(
-                "https://www.iddaa.com",
-                wait_until="domcontentloaded",
-                timeout=60000
+                    page.on("websocket", on_websocket)
+
+                    page.goto(
+                        "https://www.iddaa.com",
+                        wait_until="domcontentloaded",
+                        timeout=60000
+                    )
+
+                    failures = 0
+                    print("[WS] İddaa sayfası açıldı.")
+                    print("[WS] Canlı Futbol bölümüne gir.")
+
+                    while not WS_STOP.is_set() and not connection_closed.is_set():
+                        page.wait_for_timeout(500)
+
+                    if connection_closed.is_set() and not WS_STOP.is_set():
+                        raise RuntimeError("WebSocket bağlantısı kapandı; yeniden bağlanılacak.")
+
+                finally:
+                    if context is not None:
+                        try:
+                            context.close()
+                        except Exception as exc:
+                            print(f"[WS CONTEXT KAPATMA HATA] {exc}")
+
+                    if browser is not None:
+                        try:
+                            browser.close()
+                        except Exception as exc:
+                            print(f"[WS BROWSER KAPATMA HATA] {exc}")
+
+            if not WS_STOP.is_set():
+                raise RuntimeError("WebSocket dinleme oturumu beklenmedik şekilde sona erdi.")
+
+        except Exception as exc:
+            if WS_STOP.is_set():
+                break
+
+            failures += 1
+            delay = _ws_retry_delay(failures)
+            print(
+                f"[WS HATA] {exc} | {delay} sn sonra yeniden denenecek "
+                f"(deneme={failures})"
             )
+            WS_STOP.wait(delay)
 
-            print("[WS] İddaa sayfası açıldı.")
-            print("[WS] Canlı Futbol bölümüne gir.")
-
-            while not WS_STOP.is_set():
-                page.wait_for_timeout(500)
-
-            context.close()
-            browser.close()
-
-    except Exception as exc:
-        print(f"[WS HATA] {exc}")
+    print("[WS] WebSocket dinleyicisi durduruldu.")
 
 
 def start_ws_capture():
