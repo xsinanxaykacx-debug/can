@@ -448,6 +448,30 @@ def test_find_current_score_list():
     assert ("2", "20") in result
 
 
+def test_ingest_does_not_reactivate_terminal_event(monkeypatch):
+    monkeypatch.setattr(srv, "save_json_locked", lambda: None)
+    monkeypatch.setattr(srv, "HAS_DB", False)
+    srv.MATRIX.clear()
+    srv.FINISHED_EVENT_IDS.clear()
+    srv.FINISHED_EVENT_IDS.add("3490422")
+    event = {
+        "event_id": "3490422", "date": "2026-12-23", "time": "23:15",
+        "home": "Tondela", "away": "Benfica B", "minute": "97",
+        "markets": {"MS1": 14.70},
+    }
+
+    srv.ingest([event], source_label="iddaa")
+
+    row = next(iter(srv.MATRIX.values()))
+    assert row["active"] is False
+    assert row["status"] == "ended"
+    assert row["snapshots"] == []
+    assert row["dk"] == {}
+
+    srv.MATRIX.clear()
+    srv.FINISHED_EVENT_IDS.clear()
+
+
 # =========================================================
 # EventBus
 # =========================================================
