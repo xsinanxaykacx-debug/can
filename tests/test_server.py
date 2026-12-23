@@ -355,3 +355,107 @@ def test_event_bus_slow_subscriber_drops_oldest():
     first = json.loads(q.get(timeout=1))
     assert first["payload"] in (2, 3)
     bus.unsubscribe(q)
+
+
+# =========================================================
+# Alarm türleri: payload doğrulama ve tetikleme
+# =========================================================
+
+def test_alarm_payload_threshold_keeps_legacy_default():
+    alarm = srv._normalize_alarm_payload({
+        "market": "MS1", "op": ">", "value": "2.15"
+    })
+    assert alarm == {
+        "type": "threshold", "match": "", "market": "MS1",
+        "op": ">", "value": 2.15,
+    }
+
+
+def test_alarm_payload_goal_needs_no_market_or_value():
+    alarm = srv._normalize_alarm_payload({"type": "goal", "match": "Fener"})
+    assert alarm == {"type": "goal", "match": "Fener"}
+
+
+def test_alarm_payload_movement_validates_window_and_direction():
+    alarm = srv._normalize_alarm_payload({
+        "type": "movement", "market": "MS1",
+        "pct_change": 12.5, "window_minutes": 5, "direction": "down",
+    })
+    assert alarm["type"] == "movement"
+    assert alarm["pct_change"] == 12.5
+    assert alarm["window_minutes"] == 5
+    assert alarm["direction"] == "down"
+
+
+@pytest.mark.parametrize("payload", [
+    {"type": "unknown"},
+    {"type": "movement", "market": "MS1", "pct_change": 0, "window_minutes": 5},
+    {"type": "movement", "market": "MS1", "pct_change": 10, "window_minutes": 1441},
+    {"type": "movement", "market": "MS1", "pct_change": 10, "window_minutes": 5, "direction": "sideways"},
+    {"type": "threshold", "market": "MS1", "op": "=", "value": 2},
+    {"type": "threshold", "market": "MS1", "op": ">", "value": "NaN"},
+])
+def test_alarm_payload_rejects_invalid_values(payload):
+    with pytest.raises(ValueError):
+        srv._normalize_alarm_payload(payload)
+
+
+def test_goal_alarm_only_fires_on_score_change(monkeypatch):
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
+    srv.ALARMS["goal-test"] = {
+        "id": "goal-test", "type": "goal", "match": "",
+        "last_fired_ts": 0,
+    }
+    row = {"date": "2026-12-23", "time": "20:00", "league": "L",
+           "home": "A", "away": "B", "last_score": "1-0"}
+    slot = {"SK": "1-0"}
+    assert srv.evaluate_alarms_locked(row, slot, source="test") == []
+    fired = srv.evaluate_alarms_locked(
+        row, slot, source="test", goal_changed=True
+    )
+    assert len(fired) == 1
+    assert fired[0]["type"] == "goal"
+    assert fired[0]["market"] == "GOL"
+    assert fired[0]["value"] == "1-0"
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+
+
+def test_movement_alarm_does_not_require_threshold_value(monkeypatch):
+    class FakeRow:
+        def __getitem__(self, key):
+            return 42
+
+    class FakeCursor:
+        def fetchone(self):
+            return FakeRow()
+
+    class FakeConnection:
+        def execute(self, *_args):
+            return FakeCursor()
+
+    conn = FakeConnection()
+    monkeypatch.setattr(srv, "_db_conn", lambda: conn)
+    monkeypatch.setattr(
+        srv.dbmod, "odds_movement_for_match",
+        lambda *_args: (2.0, 1.7),
+    )
+    monkeypatch.setattr(srv, "_db_alarm", lambda *_args: None)
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+    srv.ALARMS["movement-test"] = {
+        "id": "movement-test", "type": "movement", "match": "",
+        "market": "MS1", "pct_change": 10, "window_minutes": 5,
+        "direction": "down", "last_fired_ts": 0,
+    }
+    row = {"date": "2026-12-23", "time": "20:00", "league": "L",
+           "home": "A", "away": "B"}
+    fired = srv.evaluate_alarms_locked(row, {"MS1": "1,70"}, source="test")
+    assert len(fired) == 1
+    assert fired[0]["type"] == "movement"
+    assert fired[0]["market"] == "MS1"
+    assert "-15.0%" in fired[0]["value"]
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
