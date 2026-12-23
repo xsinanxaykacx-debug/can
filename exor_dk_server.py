@@ -500,32 +500,35 @@ tbody tr.has-alarm .c0{
   <select id="alarmType" onchange="toggleAlarmType()">
    <option value="threshold">Eşik (oran &gt; / &lt; değer)</option>
    <option value="movement">Hareket (% değişim)</option>
+   <option value="goal">Gol değişimi</option>
   </select>
   <label>Maç (opsiyonel — boşsa tüm maçlar)</label>
   <input id="alarmMatch" placeholder="Örn: Sassuolo">
-  <label>Market</label>
-  <select id="alarmMarket">
-   <option value="MS1">MS1</option>
-   <option value="MSX">MSX</option>
-   <option value="MS2">MS2</option>
-   <option value="KGV">KGV</option>
-   <option value="KGY">KGY</option>
-   <option value="0,5A">0,5A</option>
-   <option value="0,5Ü">0,5Ü</option>
-   <option value="1,5A">1,5A</option>
-   <option value="1,5Ü">1,5Ü</option>
-   <option value="2,5A">2,5A</option>
-   <option value="2,5Ü">2,5Ü</option>
-   <option value="3,5A">3,5A</option>
-   <option value="3,5Ü">3,5Ü</option>
-  </select>
-  <label>Koşul</label>
-  <select id="alarmOp">
-   <option value=">">Oran &gt; değer</option>
-   <option value="<">Oran &lt; değer</option>
-  </select>
-  <label>Değer</label>
-  <input id="alarmValue" type="number" step="0.01" value="2.50">
+  <div id="alarmMarketFields">
+   <label>Market</label>
+   <select id="alarmMarket">
+    <option value="MS1">MS1</option><option value="MSX">MSX</option><option value="MS2">MS2</option>
+    <option value="KGV">KGV</option><option value="KGY">KGY</option>
+    <option value="0,5A">0,5A</option><option value="0,5Ü">0,5Ü</option>
+    <option value="1,5A">1,5A</option><option value="1,5Ü">1,5Ü</option>
+    <option value="2,5A">2,5A</option><option value="2,5Ü">2,5Ü</option>
+    <option value="3,5A">3,5A</option><option value="3,5Ü">3,5Ü</option>
+   </select>
+  </div>
+  <div id="alarmThresholdFields">
+   <label>Koşul</label>
+   <select id="alarmOp"><option value=">">Oran &gt; değer</option><option value="<">Oran &lt; değer</option></select>
+   <label>Değer</label>
+   <input id="alarmValue" type="number" min="0.01" step="0.01" value="2.50">
+  </div>
+  <div id="alarmMovementFields" hidden>
+   <label>Değişim yüzdesi (%)</label>
+   <input id="alarmPctChange" type="number" min="0.01" max="1000" step="0.1" value="10">
+   <label>Zaman penceresi (dakika)</label>
+   <input id="alarmWindow" type="number" min="1" max="1440" step="1" value="5">
+   <label>Yön</label>
+   <select id="alarmDirection"><option value="down">Düşüş</option><option value="up">Yükseliş</option></select>
+  </div>
   <div class="row">
    <button class="btn-start" style="flex:1" onclick="createAlarm()">Kaydet</button>
    <button class="btn-export" style="flex:1" onclick="closeAlarmModal()">Kapat</button>
@@ -896,34 +899,45 @@ function openAlarmModal(){
 function closeAlarmModal(){
  document.querySelector('#alarmOverlay').classList.remove('open');
 }
+function toggleAlarmType(){
+ const type=document.querySelector('#alarmType').value;
+ const movement=type==='movement';
+ const goal=type==='goal';
+ document.querySelector('#alarmMarketFields').hidden=goal;
+ document.querySelector('#alarmThresholdFields').hidden=movement||goal;
+ document.querySelector('#alarmMovementFields').hidden=!movement;
+}
 function refreshAlarmList(){
  const ul=document.querySelector('#alarmList');
  if(!ul)return;
  const items=Object.entries(ALARMS);
- if(!items.length){
-  ul.innerHTML='<li style="color:#8fa0bc">Henüz alarm yok.</li>';
-  return;
- }
- ul.innerHTML=items.map(([id,a])=>`
-  <li>
-   <span>${esc(a.match||'TÜM')} · ${esc(a.market)} ${esc(a.op)} ${esc(a.value)}</span>
-   <button class="btn-sm btn-clear" onclick="deleteAlarm('${id}')">Sil</button>
-  </li>
- `).join('');
+ if(!items.length){ul.innerHTML='<li style="color:#8fa0bc">Henüz alarm yok.</li>';return;}
+ ul.innerHTML=items.map(([id,a])=>{
+  const type=a.type||'threshold';
+  let description='';
+  if(type==='goal')description='Gol değişimi';
+  else if(type==='movement')description=esc(a.market)+' · '+esc(a.direction==='up'?'yükseliş':'düşüş')+' %'+esc(a.pct_change)+' / '+esc(a.window_minutes)+' dk';
+  else description=esc(a.market)+' '+esc(a.op)+' '+esc(a.value);
+  return '<li><span>'+esc(a.match||"TÜM") + " · " + description + '</span><button class="btn-sm btn-clear" onclick="deleteAlarm(\''+id+'\')">Sil</button></li>';
+ }).join('');
 }
 async function createAlarm(){
+ const type=document.querySelector('#alarmType').value;
  const match=document.querySelector('#alarmMatch').value.trim();
- const market=document.querySelector('#alarmMarket').value;
- const op=document.querySelector('#alarmOp').value;
- const value=Number(document.querySelector('#alarmValue').value);
- if(!Number.isFinite(value)){log.textContent='Alarm: değer geçersiz.';return;}
- const r=await fetch('/api/alarms',{
-  method:'POST',
-  headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({match,market,op,value})
- });
- if(!r.ok){log.textContent='Alarm kaydedilemedi.';return;}
- const data=await r.json();
+ const payload={type,match};
+ if(type==='threshold'){
+  const value=Number(document.querySelector('#alarmValue').value);
+  if(!Number.isFinite(value)){log.textContent='Alarm: değer geçersiz.';return;}
+  Object.assign(payload,{market:document.querySelector('#alarmMarket').value,op:document.querySelector('#alarmOp').value,value});
+ }else if(type==='movement'){
+  const pct_change=Number(document.querySelector('#alarmPctChange').value);
+  const window_minutes=Number(document.querySelector('#alarmWindow').value);
+  if(!Number.isFinite(pct_change)||!Number.isFinite(window_minutes)){log.textContent='Alarm: hareket parametreleri geçersiz.';return;}
+  Object.assign(payload,{market:document.querySelector('#alarmMarket').value,pct_change,window_minutes,direction:document.querySelector('#alarmDirection').value});
+ }
+ const r=await fetch('/api/alarms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const data=await r.json().catch(()=>({}));
+ if(!r.ok){log.textContent='Alarm kaydedilemedi: '+(data.error||r.status);return;}
  ALARMS=data.alarms||{};
  document.querySelector('#alarmMatch').value='';
  refreshAlarmList();
