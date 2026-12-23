@@ -1,0 +1,102 @@
+﻿def _handle_ws_frame(payload):
+    if isinstance(payload, bytes):
+        raw = payload.decode("utf-8", errors="replace")
+    else:
+        raw = str(payload)
+
+    raw = raw.strip()
+
+    if not raw:
+        return
+
+    parsed_items = []
+
+    # Önce standart JSON olarak dene.
+    try:
+        parsed_items.append(json.loads(raw))
+    except json.JSONDecodeError:
+        # Birden fazla JSON nesnesini arka arkaya ayrıştır.
+        decoder = json.JSONDecoder()
+        position = 0
+
+        while position < len(raw):
+            while position < len(raw) and (
+                raw[position].isspace() or raw[position] in "\x00"
+            ):
+                position += 1
+
+            if position >= len(raw):
+                break
+
+            try:
+                obj, end_position = decoder.raw_decode(raw, position)
+                parsed_items.append(obj)
+                position = end_position
+            except json.JSONDecodeError:
+                position += 1
+
+    records = []
+
+    for item in parsed_items:
+        records.extend(_find_current_score(item))
+
+    # Tekrarlanan event ID kayıtlarını son değerle birleştir.
+    unique_records = {}
+
+    for event_id, minute in records:
+        if event_id and minute is not None:
+            unique_records[str(event_id)] = minute
+
+    records = list(unique_records.items())
+
+    now = datetime.now().isoformat(timespec="seconds")
+
+    # Ham mesajları da kaydet; ayrıştırma başarısız olsa bile veri kaybolmasın.
+    try:
+        with LOCK:
+            with open(WS_LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(json.dumps({
+                    "captured_at": now,
+                    "records": [
+                        {
+                            "event_id": eid,
+                            "minute": minute
+                        }
+                        for eid, minute in records
+                    ],
+                    "raw": raw[:20000],
+                    "parsed_count": len(parsed_items)
+                }, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        print(f"[WS LOG HATA] {exc}")
+
+    if not records:
+        return
+
+    try:
+        with LOCK:
+            for event_id, minute in records:
+                WS_MINUTES[event_id] = {
+                    "minute": minute,
+                    "updated_at": now
+                }
+
+            tmp = WS_STATE_PATH + ".tmp"
+
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(
+                    WS_MINUTES,
+                    f,
+                    ensure_ascii=False,
+                    indent=2
+                )
+
+            os.replace(tmp, WS_STATE_PATH)
+
+        for event_id, minute in records:
+            print(
+                f"[WS DAKIKA] event_id={event_id} dakika={minute}'"
+            )
+
+    except Exception as exc:
+        print(f"[WS KAYIT HATA] {exc}")
