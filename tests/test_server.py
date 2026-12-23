@@ -409,6 +409,27 @@ def test_find_current_score_signalr():
     assert srv._find_current_score(msg) == [("123", "65")]
 
 
+def test_find_finished_event_ids_from_current_score_terminal_state():
+    msg = {
+        "type": 1,
+        "target": "currentScore",
+        "arguments": [{"sid": 1, "id": 3490422, "t": 1798063991644, "s": 6, "min": 97}],
+    }
+    assert srv._find_finished_event_ids(msg) == {"3490422"}
+
+
+def test_find_finished_event_ids_ignores_nonterminal_score_frames():
+    msg = {
+        "type": 1,
+        "target": "currentScore",
+        "arguments": [
+            {"sid": 1, "id": 3490422, "min": 96},
+            {"sid": 1, "id": 3490423, "s": 1, "min": 90},
+        ],
+    }
+    assert srv._find_finished_event_ids(msg) == set()
+
+
 def test_find_current_score_nested_data():
     msg = {
         "type": "currentScore",
