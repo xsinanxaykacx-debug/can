@@ -2,6 +2,7 @@
 Excel dışa aktarım bütünlük testleri.
 Çalıştırma: pytest tests/test_excel_export_integrity.py -vv
 """
+import csv
 import gc
 import json
 import os
@@ -225,3 +226,86 @@ class ExcelExportIntegrityTests:
         assert len(first) == expected_cols
         assert first[0] == "19.12.2026"
         assert first[6] == "65'"
+
+    def test_boundary_minute_slots_export_to_exact_excel_columns(self, tmp_path):
+        boundary_keys = ["90+1", "90+2", "91", "120", "120+1", "120+2", "PEN."]
+        dk = {}
+        expected = {}
+        for idx, minute_key in enumerate(boundary_keys, 1):
+            score = f"{idx}-0"
+            odd = f"{idx + 1},50"
+            dk[minute_key] = {"SK": score, "MS1": odd}
+            expected[minute_key] = (score, float(odd.replace(",", ".")))
+
+        rows = [{
+            "date": "2026-12-23",
+            "time": "20:00",
+            "league": "Sinir Testi",
+            "home": "Ev",
+            "away": "Dep",
+            "last_score": "7-0",
+            "minute": "PEN.",
+            "active": True,
+            "event_id": "boundary-1",
+            "dk": dk,
+            "snapshots": [],
+        }]
+        json_path = _save_json(tmp_path, rows)
+        xlsx_path = tmp_path / "boundary.xlsx"
+        srv.export_json_to_xlsx(str(json_path), str(xlsx_path))
+
+        wb = _load_wb_safely(str(xlsx_path))
+        try:
+            ws = wb.active
+            for minute_key, (score, odd) in expected.items():
+                minute_index = srv.FIXED_MINUTE_KEYS.index(minute_key)
+                score_col = 8 + minute_index * 14
+                odd_col = score_col + 1
+                label = "PEN." if minute_key == "PEN." else f"DK{minute_key}"
+                assert ws.cell(1, score_col).value == label
+                assert ws.cell(3, score_col).value == score
+                assert ws.cell(3, odd_col).value == odd
+                # Kaynakta bulunmayan market hücreleri boş kalmalı.
+                assert ws.cell(3, score_col + 2).value is None
+            assert ws.cell(3, 7).value == "PEN."
+        finally:
+            wb.close()
+
+    def test_boundary_minute_slots_export_to_exact_csv_columns(self, tmp_path):
+        boundary_keys = ["90+1", "90+2", "91", "120", "120+1", "120+2", "PEN."]
+        dk = {}
+        expected = {}
+        for idx, minute_key in enumerate(boundary_keys, 1):
+            score = f"{idx}-0"
+            odd = f"{idx + 1},50"
+            dk[minute_key] = {"SK": score, "MS1": odd}
+            expected[minute_key] = (score, odd)
+
+        rows = [{
+            "date": "2026-12-23",
+            "time": "20:00",
+            "league": "Sinir Testi",
+            "home": "Ev",
+            "away": "Dep",
+            "last_score": "7-0",
+            "minute": "PEN.",
+            "active": True,
+            "event_id": "boundary-2",
+            "dk": dk,
+            "snapshots": [],
+        }]
+        exported = srv.export_matrix_csv(rows).decode("utf-8-sig").splitlines()
+        parsed = list(csv.reader(exported))
+        header, data = parsed[0], parsed[1]
+
+        for minute_key, (score, odd) in expected.items():
+            minute_index = srv.FIXED_MINUTE_KEYS.index(minute_key)
+            score_col = 7 + minute_index * 14
+            assert header[score_col] == (
+                f"PEN._SK" if minute_key == "PEN." else f"DK{minute_key}_SK"
+            )
+            assert data[score_col] == score
+            assert data[score_col + 1] == odd
+            assert data[score_col + 2] == ""
+        assert data[6] == "PEN."
+
