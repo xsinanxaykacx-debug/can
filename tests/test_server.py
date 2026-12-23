@@ -472,6 +472,48 @@ def test_ingest_does_not_reactivate_terminal_event(monkeypatch):
     srv.FINISHED_EVENT_IDS.clear()
 
 
+def test_restore_finished_events_from_existing_ws_log(tmp_path, monkeypatch):
+    log_path = tmp_path / "canli_ws_log.jsonl"
+    log_path.write_text(
+        json.dumps({
+            "captured_at": "2026-12-24T01:13:11",
+            "raw": json.dumps({
+                "type": 1,
+                "target": "currentScore",
+                "arguments": [{
+                    "sid": 1, "id": 3490422, "s": 6, "min": 97
+                }],
+            }),
+        }) + "\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(srv, "WS_LOG_PATH", str(log_path))
+    monkeypatch.setattr(srv, "save_json_locked", lambda: None)
+    srv.MATRIX.clear()
+    srv.FINISHED_EVENT_IDS.clear()
+    srv.MATRIX["match"] = {
+        "event_id": "3490422",
+        "active": False,
+        "minute_source": "websocket",
+        "minute": "97",
+        "snapshots": [{"minute": "97"}],
+        "dk": {"97": {"MIN": "97"}},
+    }
+
+    restored = srv._restore_finished_events_from_ws_log_locked()
+
+    assert restored == 1
+    assert "3490422" in srv.FINISHED_EVENT_IDS
+    assert srv.MATRIX["match"]["status"] == "ended"
+    assert srv.MATRIX["match"]["active"] is False
+    assert srv.MATRIX["match"]["minute_source"] == "none"
+    assert srv.MATRIX["match"]["minute"] == "97"
+    assert len(srv.MATRIX["match"]["snapshots"]) == 1
+
+    srv.MATRIX.clear()
+    srv.FINISHED_EVENT_IDS.clear()
+
+
 # =========================================================
 # EventBus
 # =========================================================
