@@ -3030,8 +3030,11 @@ def ingest(events, source_label="iddaa"):
             if len(row["snapshots"]) > 240:
                 del row["snapshots"][:-240]
 
+            # Mock veri yalnızca arayüz/test amaçlıdır; gerçek alarm üretmez
+            # ve hiçbir koşulda üretim alarm geçmişine yazılmaz.
+            alarm_source = "test" if source_label == "mock" else "rest"
             hits = evaluate_alarms_locked(
-                row, slot, source="rest", goal_changed=goal_changed
+                row, slot, source=alarm_source, goal_changed=goal_changed
             )
             alarm_hits += len(hits)
 
