@@ -1,6 +1,7 @@
 import argparse
 import gzip
 import json
+import math
 import os
 import re
 import threading
@@ -1312,6 +1313,48 @@ def _rotate_ws_log_if_needed():
 
 def _alarm_id():
     return f"a{int(time.time() * 1000)}{os.getpid() % 1000}"
+
+
+def _normalize_alarm_payload(body):
+    """Alarm API girdisini türüne göre doğrula ve kalıcı kayda hazırla."""
+    if not isinstance(body, dict):
+        raise ValueError("Gövde JSON nesnesi olmalı")
+    alarm_type = str(body.get("type") or "threshold").strip().lower()
+    if alarm_type not in ("threshold", "movement", "goal"):
+        raise ValueError("Geçersiz alarm tipi")
+    alarm = {"type": alarm_type, "match": str(body.get("match") or "").strip()}
+    if alarm_type == "goal":
+        return alarm
+    market = str(body.get("market") or "").strip()
+    if market not in MARKETS:
+        raise ValueError("Geçersiz market")
+    alarm["market"] = market
+    if alarm_type == "threshold":
+        op = str(body.get("op") or ">").strip()
+        if op not in (">", "<"):
+            raise ValueError("Geçersiz karşılaştırma")
+        try:
+            value = float(body.get("value"))
+        except (ValueError, TypeError):
+            raise ValueError("Geçersiz değer") from None
+        if not math.isfinite(value):
+            raise ValueError("Değer sonlu bir sayı olmalı")
+        alarm.update({"op": op, "value": value})
+        return alarm
+    try:
+        pct_change = float(body.get("pct_change"))
+        window_minutes = int(body.get("window_minutes"))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("Hareket yüzdesi ve pencere sayısal olmalı") from None
+    if not math.isfinite(pct_change) or not 0 < pct_change <= 1000:
+        raise ValueError("Değişim yüzdesi 0 ile 1000 arasında olmalı")
+    if not 1 <= window_minutes <= 1440:
+        raise ValueError("Zaman penceresi 1 ile 1440 dakika arasında olmalı")
+    direction = str(body.get("direction") or "down").strip().lower()
+    if direction not in ("up", "down"):
+        raise ValueError("Yön up veya down olmalı")
+    alarm.update({"pct_change": pct_change, "window_minutes": window_minutes, "direction": direction})
+    return alarm
 
 
 def load_alarms_locked():
