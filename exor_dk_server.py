@@ -1096,6 +1096,16 @@ function handleAlarmEvent(ev){
   const oldest=SEEN_ALARM_EVENT_IDS.values().next().value;
   SEEN_ALARM_EVENT_IDS.delete(oldest);
  }
+ // localStorage sekmeler arasında ortak olduğu için aynı olay yalnızca
+ // ilk sekmede bildirim üretir. Okuma/yazma senkrondur; yarış penceresi yoktur.
+ try{
+  const key='exor_alarm_notified_ids';
+  const shared=JSON.parse(localStorage.getItem(key)||'[]');
+  if(Array.isArray(shared)&&shared.includes(String(ev.id)))return;
+  const ids=Array.isArray(shared)?shared:[];
+  ids.push(String(ev.id));
+  localStorage.setItem(key,JSON.stringify(ids.slice(-1000)));
+ }catch(e){}
  showToast(`ALARM: ${ev.match} · ${ev.market} ${ev.value} (${ev.ts})`);
 }
 
@@ -1173,7 +1183,7 @@ poll();
 connectSSE();
 primeAlarmEvents();
 setInterval(poll,15000);
-setInterval(pollAlarms,10000);
+setInterval(()=>{if(!SSE_SOURCE||SSE_SOURCE.readyState!==EventSource.OPEN)pollAlarms();},10000);
 </script>
 </body>
 </html>"""
