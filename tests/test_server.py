@@ -267,12 +267,12 @@ def test_evaluate_alarms_fires_and_cooldown():
     row = {"league": "L", "home": "A", "away": "B"}
     slot = {"MS1": "2,50"}
 
-    fired = srv.evaluate_alarms_locked(row, slot, source="test")
+    fired = srv.evaluate_alarms_locked(row, slot, source="rest")
     assert len(fired) == 1
     assert fired[0]["market"] == "MS1"
 
     # Cooldown: hemen tekrar tetiklenmez
-    fired2 = srv.evaluate_alarms_locked(row, slot, source="test")
+    fired2 = srv.evaluate_alarms_locked(row, slot, source="rest")
     assert len(fired2) == 0
 
     # Temizlik
@@ -413,7 +413,7 @@ def test_goal_alarm_only_fires_on_score_change(monkeypatch):
     slot = {"SK": "1-0"}
     assert srv.evaluate_alarms_locked(row, slot, source="test") == []
     fired = srv.evaluate_alarms_locked(
-        row, slot, source="test", goal_changed=True
+        row, slot, source="rest", goal_changed=True
     )
     assert len(fired) == 1
     assert fired[0]["type"] == "goal"
@@ -452,7 +452,7 @@ def test_movement_alarm_does_not_require_threshold_value(monkeypatch):
     }
     row = {"date": "2026-12-23", "time": "20:00", "league": "L",
            "home": "A", "away": "B"}
-    fired = srv.evaluate_alarms_locked(row, {"MS1": "1,70"}, source="test")
+    fired = srv.evaluate_alarms_locked(row, {"MS1": "1,70"}, source="rest")
     assert len(fired) == 1
     assert fired[0]["type"] == "movement"
     assert fired[0]["market"] == "MS1"
