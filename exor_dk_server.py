@@ -9,7 +9,7 @@ import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
 try:
@@ -483,12 +483,12 @@ tbody tr.has-alarm .c0{
  <button class="btn-csv" onclick="downloadCsv(event)">CSV İndir</button>
 
  <input id="sec" type="number" value="50" min="5" max="300" style="width:72px" title="Zamanlayıcı (sn)">
- <input id="q" placeholder="Takım veya lig ara..." oninput="onFilterChange()" style="width:185px">
+ <input id="q" placeholder="Takım veya lig ara..." oninput="onSearchInput()" style="width:185px">
 
- <label class="chk">Başlangıç <input id="archiveFrom" type="datetime-local" title="Başlangıç tarih ve saati" onchange="persistFiltersToUrl()"></label>
+ <label class="chk">Başlangıç <input id="archiveFrom" type="datetime-local" title="Başlangıç tarih ve saati" onchange="persistFiltersToUrl(true)"></label>
  <label class="chk">Bitiş <input id="archiveTo" type="datetime-local" title="Bitiş tarih ve saati" onchange="persistFiltersToUrl()"></label>
- <label class="chk"><input id="hideEnded" type="checkbox" checked onchange="onFilterChange()"> Bitenleri Gizle</label>
- <label class="chk"><input id="onlyGoal" type="checkbox" onchange="onFilterChange()"> Sadece Gol Olan</label>
+ <label class="chk"><input id="hideEnded" type="checkbox" checked onchange="onFilterChange(true)"> Bitenleri Gizle</label>
+ <label class="chk"><input id="onlyGoal" type="checkbox" onchange="onFilterChange(true)"> Sadece Gol Olan</label>
  <label class="chk"><input id="soundOn" type="checkbox" checked> Ses</label>
 </div>
 
@@ -697,7 +697,9 @@ async function downloadCsv(event){
    return;
   }
   const rowCount=response.headers.get('X-EXOR-Export-Rows');
-  if(rowCount===null){
+  const exportHideEnded=response.headers.get('X-EXOR-Filter-Hide-Ended');
+  const exportOnlyGoal=response.headers.get('X-EXOR-Filter-Only-Goal');
+  if(rowCount===null||exportHideEnded!==(hideEnded.checked?'1':'0')||exportOnlyGoal!==(onlyGoal.checked?'1':'0')){
    log.textContent='Hata: Sunucu CSV filtrelerini doğrulayamadı; dosya indirilmedi.';
    return;
   }
@@ -732,7 +734,7 @@ function restoreFiltersFromUrl(){
  if(to!==null)document.querySelector('#archiveTo').value=to;
 }
 
-function persistFiltersToUrl(){
+function persistFiltersToUrl(pushHistory=false){
  const params=new URLSearchParams();
  const search=(q.value||'').trim();
  if(search)params.set('q',search);
@@ -744,13 +746,24 @@ function persistFiltersToUrl(){
  if(to)params.set('to',to);
  const query=params.toString();
  const nextUrl=window.location.pathname+(query?'?'+query:'')+window.location.hash;
- window.history.replaceState(null,'',nextUrl);
+ const method=pushHistory?'pushState':'replaceState';
+ window.history[method]({exorFilters:true},'',nextUrl);
 }
 
-function onFilterChange(){
- persistFiltersToUrl();
+function onSearchInput(){
+ persistFiltersToUrl(false);
  render(LAST_DATA);
 }
+
+function onFilterChange(pushHistory=false){
+ persistFiltersToUrl(pushHistory);
+ render(LAST_DATA);
+}
+
+window.addEventListener('popstate',()=>{
+ restoreFiltersFromUrl();
+ render(LAST_DATA);
+});
 
 function hasGoalChange(r){
  const vals=Object.keys(r.dk||{})
@@ -3993,6 +4006,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-EXOR-Export-Rows", str(len(filtered_rows)))
             self.send_header("X-EXOR-Filter-Hide-Ended", "1" if hide_ended else "0")
             self.send_header("X-EXOR-Filter-Only-Goal", "1" if only_goal else "0")
+            self.send_header("X-EXOR-Filter-Query", quote(needle, safe=""))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
