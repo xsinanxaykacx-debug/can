@@ -456,8 +456,8 @@ tbody tr.has-alarm .c0{
  <input id="sec" type="number" value="50" min="5" max="300" style="width:72px" title="Zamanlayıcı (sn)">
  <input id="q" placeholder="Takım veya lig ara..." oninput="onFilterChange()" style="width:185px">
 
- <label class="chk">Başlangıç <input id="archiveFrom" type="datetime-local" title="Başlangıç tarih ve saati"></label>
- <label class="chk">Bitiş <input id="archiveTo" type="datetime-local" title="Bitiş tarih ve saati"></label>
+ <label class="chk">Başlangıç <input id="archiveFrom" type="datetime-local" title="Başlangıç tarih ve saati" onchange="persistFiltersToUrl()"></label>
+ <label class="chk">Bitiş <input id="archiveTo" type="datetime-local" title="Bitiş tarih ve saati" onchange="persistFiltersToUrl()"></label>
  <label class="chk"><input id="hideEnded" type="checkbox" checked onchange="onFilterChange()"> Bitenleri Gizle</label>
  <label class="chk"><input id="onlyGoal" type="checkbox" onchange="onFilterChange()"> Sadece Gol Olan</label>
  <label class="chk"><input id="soundOn" type="checkbox" checked> Ses</label>
