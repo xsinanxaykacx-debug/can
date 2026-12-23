@@ -25,7 +25,7 @@ jobs:
       - name: Python compile
         run: python -m py_compile exor_dk_server.py db.py event_bus.py tests/*.py
       - name: Unit tests
-        run: python -m pytest -q
+        run: python -m pytest -q --import-mode=importlib tests/
       - name: Embedded UI JavaScript syntax
         run: |
           python - <<'PY'
