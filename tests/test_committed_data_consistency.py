@@ -113,7 +113,7 @@ def test_json_export_round_trip_preserves_all_match_keys_and_minute_groups(tmp_p
 
     srv.export_json_to_xlsx(str(JSON_PATH), str(exported))
 
-    workbook = openpyxl.load_workbook(exported, read_only=True, data_only=True)
+    workbook = openpyxl.load_workbook(exported, read_only=False, data_only=True)
     try:
         sheet = workbook["Canli_DK"]
         assert sheet.max_row - 2 == len(rows)
