@@ -1,0 +1,357 @@
+"""
+EXOR DK sunucu birim testleri.
+Çalıştırma: pytest -q
+"""
+import json
+import os
+import sys
+
+import pytest
+
+# Proje kökünü sys.path'e ekle
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import exor_dk_server as srv  # noqa: E402
+
+
+# =========================================================
+# _normalize_minute
+# =========================================================
+
+@pytest.mark.parametrize("raw,expected", [
+    (65, "65"),
+    ("65", "65"),
+    ("65'", "65"),
+    ("65’", "65"),
+    (" 65 ", "65"),
+    ("90+2", "90+2"),
+    ("90+2'", "90+2"),
+    ("90 + 2", "90+2"),
+    ("PEN", "PEN."),
+    ("PEN.", "PEN."),
+    ("pen", "PEN."),
+    ("penalties", "PEN."),
+    ("penalty", "PEN."),
+    (0, "0"),
+    (180, "180"),
+    (181, None),
+    (-1, None),
+    ("abc", None),
+    (None, None),
+    (True, None),
+    (False, None),
+])
+def test_normalize_minute(raw, expected):
+    assert srv._normalize_minute(raw) == expected
+
+
+# =========================================================
+# _minute_sort_key
+# =========================================================
+
+def test_minute_sort_key_ordering():
+    keys = ["1", "2", "10", "45", "90", "90+1", "90+2", "91", "120+1", "PEN."]
+    sorted_keys = sorted(keys, key=srv._minute_sort_key)
+    assert sorted_keys == [
+        "1", "2", "10", "45", "90",
+        "90+1", "90+2", "91", "120+1", "PEN."
+    ]
+
+
+# =========================================================
+# _minute_display
+# =========================================================
+
+@pytest.mark.parametrize("raw,expected", [
+    (65, "65'"),
+    ("90+2", "90+2'"),
+    ("PEN.", "PEN."),
+    (None, ""),
+    ("abc", ""),
+])
+def test_minute_display(raw, expected):
+    assert srv._minute_display(raw) == expected
+
+
+# =========================================================
+# fmt_odd
+# =========================================================
+
+@pytest.mark.parametrize("raw,expected", [
+    (2.5, "2,50"),
+    ("2.5", "2,50"),
+    ("2,5", "2,50"),
+    (1.0, "1,00"),
+    (1.01, "1,01"),
+    (0.99, ""),
+    (None, ""),
+    ("", ""),
+    ("abc", ""),
+])
+def test_fmt_odd(raw, expected):
+    assert srv.fmt_odd(raw) == expected
+
+
+# =========================================================
+# _seed_minute_slot
+# =========================================================
+
+def test_seed_slot_carries_previous_values():
+    row = {"dk": {"65": {"SK": "1-0", "MS1": "2,50", "ts": "10:00"}}}
+    slot = srv._seed_minute_slot(row, "68", "10:05")
+    assert slot["SK"] == "1-0"
+    assert slot["MS1"] == "2,50"
+    assert slot["ts"] == "10:05"
+    # Boşluk dakikaları dolduruldu: 66, 67
+    assert "66" in row["dk"]
+    assert "67" in row["dk"]
+    assert row["dk"]["66"]["SK"] == "1-0"
+    assert row["dk"]["67"]["MS1"] == "2,50"
+
+
+def test_seed_slot_extra_time_gap():
+    row = {"dk": {"90+1": {"SK": "0-0", "ts": "11:00"}}}
+    srv._seed_minute_slot(row, "90+4", "11:05")
+    assert "90+2" in row["dk"]
+    assert "90+3" in row["dk"]
+    assert row["dk"]["90+2"]["SK"] == "0-0"
+
+
+def test_seed_slot_does_not_overwrite_existing():
+    row = {"dk": {"65": {"SK": "1-0", "MS1": "2,50", "ts": "10:00"}}}
+    srv._seed_minute_slot(row, "66", "10:01")
+    # 66'ya ait değerler 65'ten kopyalanır
+    assert row["dk"]["66"]["SK"] == "1-0"
+    # 65 değişmedi
+    assert row["dk"]["65"]["SK"] == "1-0"
+
+
+# =========================================================
+# extract_iddaa_markets
+# =========================================================
+
+def _mk_outcome(name, odd):
+    return {"n": name, "odd": odd}
+
+
+def test_extract_markets_ms():
+    raw = {"m": [
+        {"st": 4, "sov": "", "o": [
+            _mk_outcome("1", 2.10),
+            _mk_outcome("0", 3.30),
+            _mk_outcome("2", 3.50),
+        ]}
+    ]}
+    out = srv.extract_iddaa_markets(raw)
+    assert out["MS1"] == "2,10"
+    assert out["MSX"] == "3,30"
+    assert out["MS2"] == "3,50"
+
+
+def test_extract_markets_kg():
+    raw = {"m": [
+        {"st": 131, "sov": "", "o": [
+            _mk_outcome("Var", 1.72),
+            _mk_outcome("Yok", 2.02),
+        ]}
+    ]}
+    out = srv.extract_iddaa_markets(raw)
+    assert out["KGV"] == "1,72"
+    assert out["KGY"] == "2,02"
+
+
+def test_extract_markets_alt_ust():
+    raw = {"m": [
+        {"st": 14, "sov": "2.5", "o": [
+            _mk_outcome("Alt", 1.88),
+            _mk_outcome("Üst", 1.88),
+        ]}
+    ]}
+    out = srv.extract_iddaa_markets(raw)
+    assert out["2,5A"] == "1,88"
+    assert out["2,5Ü"] == "1,88"
+
+
+def test_extract_markets_ignores_unknown_st():
+    raw = {"m": [
+        {"st": 999, "sov": "", "o": [_mk_outcome("1", 2.0)]}
+    ]}
+    assert srv.extract_iddaa_markets(raw) == {}
+
+
+# =========================================================
+# export_matrix_csv
+# =========================================================
+
+def test_export_csv_bom_and_header():
+    rows = [{
+        "date": "2026-12-19",
+        "time": "17:00",
+        "league": "Test",
+        "home": "A",
+        "away": "B",
+        "last_score": "1-0",
+        "minute": "65",
+        "dk": {
+            "65": {"SK": "1-0", "MS1": "2,50", "ts": "10:00"}
+        },
+    }]
+    data = srv.export_matrix_csv(rows)
+    text = data.decode("utf-8")
+    assert text.startswith("\ufeff")
+    lines = text.strip().split("\n")
+    assert len(lines) == 2
+    header = lines[0].lstrip("\ufeff").split(",")
+    assert header[:7] == ["Tarih", "Saat", "Lig", "Ev", "Dep", "Son_Skor", "DK"]
+    # İlk dakika grubu DK1_...
+    assert header[7] == "DK1_SK"
+    assert header[8] == "DK1_MS1"
+
+
+def test_export_csv_escapes_comma_and_quote():
+    rows = [{
+        "date": "2026-12-19",
+        "time": "17:00",
+        "league": 'Lig, "özel"',
+        "home": "A",
+        "away": "B",
+        "last_score": "",
+        "minute": None,
+        "dk": {},
+    }]
+    data = srv.export_matrix_csv(rows)
+    text = data.decode("utf-8")
+    line = text.strip().split("\n")[1]
+    assert '"Lig, ""özel"""' in line
+
+
+# =========================================================
+# Alarm değerlendirme
+# =========================================================
+
+def test_alarm_condition_gt():
+    assert srv._alarm_condition("2,50", ">", 2.0) is True
+    assert srv._alarm_condition("1,50", ">", 2.0) is False
+    assert srv._alarm_condition("abc", ">", 2.0) is False
+
+
+def test_alarm_condition_lt():
+    assert srv._alarm_condition("1,50", "<", 2.0) is True
+    assert srv._alarm_condition("2,50", "<", 2.0) is False
+
+
+def test_alarm_matches_match():
+    alarm = {"match": "sassuolo"}
+    row = {"league": "Serie A", "home": "Sassuolo", "away": "Parma"}
+    assert srv._alarm_matches_match(alarm, row) is True
+    row2 = {"league": "Serie A", "home": "Inter", "away": "Milan"}
+    assert srv._alarm_matches_match(alarm, row2) is False
+
+
+def test_evaluate_alarms_fires_and_cooldown():
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+    alarm_id = "test-1"
+    srv.ALARMS[alarm_id] = {
+        "id": alarm_id,
+        "match": "",
+        "market": "MS1",
+        "op": ">",
+        "value": 2.0,
+        "created_at": "2026-01-01T00:00:00",
+        "last_fired_ts": 0,
+        "last_fired_at": "",
+    }
+    row = {"league": "L", "home": "A", "away": "B"}
+    slot = {"MS1": "2,50"}
+
+    fired = srv.evaluate_alarms_locked(row, slot, source="test")
+    assert len(fired) == 1
+    assert fired[0]["market"] == "MS1"
+
+    # Cooldown: hemen tekrar tetiklenmez
+    fired2 = srv.evaluate_alarms_locked(row, slot, source="test")
+    assert len(fired2) == 0
+
+    # Temizlik
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+
+
+def test_evaluate_alarms_no_match():
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+    srv.ALARMS["a1"] = {
+        "id": "a1",
+        "match": "fenerbahce",
+        "market": "MS1",
+        "op": ">",
+        "value": 1.0,
+        "last_fired_ts": 0,
+    }
+    row = {"league": "L", "home": "Galatasaray", "away": "Beşiktaş"}
+    slot = {"MS1": "2,00"}
+    assert srv.evaluate_alarms_locked(row, slot, source="test") == []
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+
+
+# =========================================================
+# _find_current_score
+# =========================================================
+
+def test_find_current_score_signalr():
+    msg = {
+        "target": "currentScore",
+        "arguments": [{"id": 123, "min": 65}],
+    }
+    assert srv._find_current_score(msg) == [("123", "65")]
+
+
+def test_find_current_score_nested_data():
+    msg = {
+        "type": "currentScore",
+        "data": {"id": 456, "min": "90+2"},
+    }
+    assert srv._find_current_score(msg) == [("456", "90+2")]
+
+
+def test_find_current_score_list():
+    msg = [
+        {"id": 1, "min": 10},
+        {"id": 2, "min": "20"},
+    ]
+    result = srv._find_current_score(msg)
+    assert ("1", "10") in result
+    assert ("2", "20") in result
+
+
+# =========================================================
+# EventBus
+# =========================================================
+
+def test_event_bus_publish_and_receive():
+    from event_bus import EventBus
+    bus = EventBus()
+    q = bus.subscribe()
+    bus.publish("test", {"a": 1})
+    msg = q.get(timeout=1)
+    data = json.loads(msg)
+    assert data["type"] == "test"
+    assert data["payload"] == {"a": 1}
+    bus.unsubscribe(q)
+
+
+def test_event_bus_slow_subscriber_drops_oldest():
+    from event_bus import EventBus
+    bus = EventBus(max_queue=2)
+    q = bus.subscribe()
+    bus.publish("t", 1)
+    bus.publish("t", 2)
+    bus.publish("t", 3)  # kuyruk dolu, en eski atılır
+    # İlk mesaj atılmış olmalı
+    first = json.loads(q.get(timeout=1))
+    assert first["payload"] in (2, 3)
+    bus.unsubscribe(q)

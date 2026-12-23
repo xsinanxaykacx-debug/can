@@ -1,0 +1,263 @@
+"""
+SQLite katmanı testleri.
+Çalıştırma: pytest tests/test_db.py -vv
+"""
+import json
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import db  # noqa: E402
+
+
+@pytest.fixture
+def conn(tmp_path):
+    db_path = str(tmp_path / "test.db")
+    db.close_all()
+    conn = db.init_db(db_path)
+    yield conn
+    db.close_all()
+
+
+def _sample_row():
+    return {
+        "date": "2026-12-19",
+        "time": "17:00",
+        "league": "Serie A",
+        "home": "Sassuolo",
+        "away": "Parma",
+        "event_id": "123",
+        "last_score": "1-0",
+        "minute": "65",
+        "active": True,
+        "dk": {
+            "65": {"SK": "1-0", "MS1": "2,50", "MSX": "3,35", "ts": "10:00", "MIN": "65'"},
+            "66": {"SK": "1-0", "MS1": "2,40", "MSX": "3,40", "ts": "10:01", "MIN": "66'"},
+        },
+    }
+
+
+# =========================================================
+# Şema ve temel CRUD
+# =========================================================
+
+def test_schema_tables_exist(conn):
+    tables = {
+        r["name"] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    assert "meta" in tables
+    assert "matches" in tables
+    assert "minute_slots" in tables
+    assert "odds_snapshots" in tables
+    assert "alarms_fired" in tables
+
+
+def test_upsert_match_insert_then_update(conn):
+    row = _sample_row()
+    mid1 = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    mid2 = db.upsert_match(conn, {**row, "last_score": "2-0"}, "2026-12-19T10:01:00")
+    assert mid1 == mid2
+
+    r = conn.execute("SELECT * FROM matches WHERE id=?", (mid1,)).fetchone()
+    assert r["last_score"] == "2-0"
+    assert r["first_seen"] == "2026-12-19T10:00:00"
+    assert r["last_seen"] == "2026-12-19T10:01:00"
+
+
+def test_upsert_minute_slot_insert_then_update(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+
+    db.upsert_minute_slot(conn, mid, "65", row["dk"]["65"], "2026-12-19T10:00:00")
+    r = conn.execute(
+        "SELECT * FROM minute_slots WHERE match_id=? AND minute_key=?",
+        (mid, "65"),
+    ).fetchone()
+    assert r["sk"] == "1-0"
+    odds = json.loads(r["odds_json"])
+    assert odds["MS1"] == "2,50"
+    assert odds["MSX"] == "3,35"
+
+    # Güncelle
+    updated = dict(row["dk"]["65"])
+    updated["MS1"] = "2,60"
+    db.upsert_minute_slot(conn, mid, "65", updated, "2026-12-19T10:05:00")
+    r2 = conn.execute(
+        "SELECT * FROM minute_slots WHERE match_id=? AND minute_key=?",
+        (mid, "65"),
+    ).fetchone()
+    odds2 = json.loads(r2["odds_json"])
+    assert odds2["MS1"] == "2,60"
+    # Tek satır olmalı
+    cnt = conn.execute(
+        "SELECT COUNT(*) AS c FROM minute_slots WHERE match_id=? AND minute_key=?",
+        (mid, "65"),
+    ).fetchone()["c"]
+    assert cnt == 1
+
+
+def test_mark_inactive_except(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    # Başka bir maç ekle
+    row2 = {**row, "home": "Inter", "away": "Milan"}
+    mid2 = db.upsert_match(conn, row2, "2026-12-19T10:00:00")
+
+    seen = {f"{row['date']}|{row['time']}|{row['home']}|{row['away']}"}
+    db.mark_inactive_except(conn, seen, "2026-12-19T10:05:00")
+
+    r1 = conn.execute("SELECT active FROM matches WHERE id=?", (mid,)).fetchone()
+    r2 = conn.execute("SELECT active FROM matches WHERE id=?", (mid2,)).fetchone()
+    assert r1["active"] == 1
+    assert r2["active"] == 0
+
+
+def test_insert_snapshot_and_alarm(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    db.insert_snapshot(
+        conn, mid, "2026-12-19T10:00:00", "65", "1-0",
+        {"MS1": "2,50", "MSX": "3,35"},
+    )
+    cnt = conn.execute(
+        "SELECT COUNT(*) AS c FROM odds_snapshots WHERE match_id=?", (mid,)
+    ).fetchone()["c"]
+    assert cnt == 1
+
+    db.insert_alarm_fired(conn, {
+        "alarm_id": "a1",
+        "match": "Sassuolo - Parma",
+        "league": "Serie A",
+        "market": "MS1",
+        "value": "2,50",
+        "op": ">",
+        "target": 2.0,
+        "source": "rest",
+        "ts": "2026-12-19T10:00:00",
+    })
+    cnt2 = conn.execute(
+        "SELECT COUNT(*) AS c FROM alarms_fired"
+    ).fetchone()["c"]
+    assert cnt2 == 1
+
+
+# =========================================================
+# Migration
+# =========================================================
+
+def test_migrate_from_json_runs_once(conn, tmp_path):
+    json_path = tmp_path / "matris.json"
+    payload = {
+        "rows": [_sample_row()],
+    }
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f)
+
+    migrated, count = db.migrate_from_json(conn, str(json_path))
+    assert migrated is True
+    assert count == 1
+
+    # Maç ve slotlar yazıldı
+    m = conn.execute("SELECT COUNT(*) AS c FROM matches").fetchone()["c"]
+    s = conn.execute("SELECT COUNT(*) AS c FROM minute_slots").fetchone()["c"]
+    assert m == 1
+    assert s == 2
+
+    # İkinci çağrı: tekrar etmez
+    migrated2, count2 = db.migrate_from_json(conn, str(json_path))
+    assert migrated2 is False
+    assert count2 == 0
+
+
+def test_migrate_from_json_missing_file_marks_migrated(conn, tmp_path):
+    json_path = tmp_path / "yok.json"
+    migrated, count = db.migrate_from_json(conn, str(json_path))
+    assert migrated is False
+    assert count == 0
+    assert db.get_meta(conn, "migrated") == "1"
+
+
+# =========================================================
+# İstatistik sorguları
+# =========================================================
+
+def test_stats_summary_empty_db(conn):
+    summary = db.stats_summary(conn)
+    assert summary["live_matches"] == 0
+    assert summary["total_matches"] == 0
+    assert summary["leagues"] == []
+    assert summary["avg_goals"] == 0.0
+
+
+def test_stats_summary_with_data(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    row2 = {**row, "home": "Inter", "away": "Milan", "last_score": "2-2", "league": "Serie A"}
+    db.upsert_match(conn, row2, "2026-12-19T10:00:00")
+
+    summary = db.stats_summary(conn)
+    assert summary["live_matches"] == 2
+    assert summary["total_matches"] == 2
+    assert summary["avg_goals"] == 2.5  # (1+4)/2
+    assert summary["scored_matches"] == 2
+    assert any(l["league"] == "Serie A" and l["cnt"] == 2 for l in summary["leagues"])
+
+
+def test_stats_odds_movement(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    t1 = (now - timedelta(minutes=10)).isoformat(timespec="seconds")
+    t2 = (now - timedelta(minutes=5)).isoformat(timespec="seconds")
+    t3 = now.isoformat(timespec="seconds")
+
+    db.insert_snapshot(conn, mid, t1, "65", "0-0", {"MS1": "2,00"})
+    db.insert_snapshot(conn, mid, t2, "66", "0-0", {"MS1": "1,80"})
+    db.insert_snapshot(conn, mid, t3, "67", "1-0", {"MS1": "1,20"})
+
+    result = db.stats_odds_movement(conn, minutes=60)
+    assert len(result["down"]) >= 1
+    down_ms1 = [m for m in result["down"] if m["market"] == "MS1"]
+    assert down_ms1
+    assert down_ms1[0]["first"] == 2.0
+    assert down_ms1[0]["last"] == 1.2
+    assert down_ms1[0]["pct"] < 0
+
+
+def test_stats_alarms_recent(conn):
+    for i in range(3):
+        db.insert_alarm_fired(conn, {
+            "alarm_id": f"a{i}",
+            "match": f"M{i}",
+            "league": "L",
+            "market": "MS1",
+            "value": "2,00",
+            "op": ">",
+            "target": 1.5,
+            "source": "rest",
+            "ts": f"2026-12-19T10:0{i}:00",
+        })
+    rows = db.stats_alarms_recent(conn, limit=10)
+    assert len(rows) == 3
+    assert rows[0]["alarm_id"] == "a2"  # en yeni başta
+
+
+def test_stats_minute_histogram(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, mid, "65", row["dk"]["65"], "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, mid, "66", row["dk"]["66"], "2026-12-19T10:01:00")
+
+    hist = db.stats_minute_histogram(conn)
+    assert len(hist) == 2
+    minute_keys = {h["minute_key"] for h in hist}
+    assert minute_keys == {"65", "66"}
