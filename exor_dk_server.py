@@ -88,6 +88,8 @@ CONFIG = load_config()
 HOST = str(CONFIG.get("host") or "127.0.0.1")
 PORT = int(CONFIG.get("port") or 8766)
 DEFAULT_POLL_INTERVAL = int(CONFIG.get("poll_interval") or 50)
+WS_MINUTE_MAX_AGE_SECONDS = 120
+WS_CLOCK_SKEW_SECONDS = 30
 WS_HEADLESS = bool(CONFIG.get("ws_headless", True))
 WS_LOG_MAX_MB = float(CONFIG.get("ws_log_max_mb") or 50)
 WS_LOG_KEEP_BACKUPS = int(CONFIG.get("ws_log_keep_backups") or 3)
@@ -1817,6 +1819,13 @@ def _handle_ws_frame(payload):
                         row["minute"] = minute_key
                         matrix_changed = True
 
+                    # A fresh currentScore frame is evidence that this known
+                    # event is live again after a temporary REST omission.
+                    if not row.get("active") or row.get("missing_polls", 0):
+                        row["active"] = True
+                        row["missing_polls"] = 0
+                        matrix_changed = True
+
                     if minute_key is not None:
                         timestamp = datetime.now().strftime("%H:%M")
                         slot = _seed_minute_slot(row, minute_key, timestamp)
@@ -1973,6 +1982,31 @@ def _extract_live_score(raw):
                     return f"{m.group(1)}-{m.group(2)}"
 
     return ""
+
+
+def _fresh_ws_minute(event_id, now=None):
+    """Return a recent WebSocket minute; reject stale or invalid cache entries."""
+    data = WS_MINUTES.get(str(event_id))
+    if not isinstance(data, dict):
+        return None
+
+    try:
+        updated_at = datetime.fromisoformat(str(data.get("updated_at") or ""))
+        current_time = now or datetime.now(updated_at.tzinfo)
+        if updated_at.tzinfo is None and current_time.tzinfo is not None:
+            current_time = current_time.replace(tzinfo=None)
+        elif updated_at.tzinfo is not None and current_time.tzinfo is None:
+            current_time = current_time.replace(tzinfo=updated_at.tzinfo)
+        age_seconds = (current_time - updated_at).total_seconds()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+    if age_seconds > WS_MINUTE_MAX_AGE_SECONDS:
+        return None
+    if age_seconds < -WS_CLOCK_SKEW_SECONDS:
+        return None
+
+    return _normalize_minute(data.get("minute"))
 
 
 def _extract_live_minute(raw):
@@ -2671,8 +2705,7 @@ def ingest(events, source_label="iddaa"):
             if event_id:
                 row["event_id"] = event_id
 
-            ws_data = WS_MINUTES.get(event_id) if event_id else None
-            minute = ws_data.get("minute") if isinstance(ws_data, dict) else None
+            minute = _fresh_ws_minute(event_id) if event_id else None
             if minute is None:
                 minute = _extract_live_minute(event)
             if minute is None:
