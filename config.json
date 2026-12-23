@@ -12,7 +12,7 @@
     "3,5A", "3,5Ü"
   ],
   "ws_log_max_mb": 50,
-  "ws_log_keep_backups": 3
+  "ws_log_keep_backups": 3,
   "snapshot_retention_days": 7,
   "movement_cleanup_interval_min": 60
 }
