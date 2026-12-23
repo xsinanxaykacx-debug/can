@@ -1649,6 +1649,10 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
     state_changed = False
     match_key = _alarm_match_key(row)
     seen_rule_signatures = {}
+    # Farklı kapsamlarla (ör. tüm maçlar + takım adı) tanımlanmış
+    # kurallar aynı maçta aynı koşulu tetikleyebilir. Aynı ingest turunda
+    # kullanıcıya görünen aynı alarm olayını yalnızca bir kez üret.
+    seen_event_signatures = set()
 
     for alarm_id, alarm in list(ALARMS.items()):
         if not isinstance(alarm, dict) or not _alarm_matches_match(alarm, row):
@@ -1759,6 +1763,20 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
             alarm["_active_conditions"] = active_conditions
             state_changed = True
 
+        event_op = op if alarm_type == "threshold" else ("~" if alarm_type == "movement" else "!=")
+        event_target = target if alarm_type == "threshold" else (
+            alarm.get("pct_change") if alarm_type == "movement" else "gol değişimi"
+        )
+        event_signature = (
+            match_key, alarm_type, str(market or "").upper(),
+            str(event_op), str(event_target), str(raw_value),
+        )
+        if event_signature in seen_event_signatures:
+            # Bu alarm da koşulu aktif gördü; sonraki REST/WS turunda tekrar
+            # değerlendirilip aynı bildirimi üretmesin.
+            continue
+        seen_event_signatures.add(event_signature)
+
         event = {
             "id": f"{alarm_id}-{int(now_ts * 1000)}",
             "alarm_id": alarm_id,
@@ -1767,10 +1785,8 @@ def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
             "league": row.get("league", ""),
             "market": market,
             "value": raw_value,
-            "op": op if alarm_type == "threshold" else ("~" if alarm_type == "movement" else "!="),
-            "target": target if alarm_type == "threshold" else (
-                alarm.get("pct_change") if alarm_type == "movement" else "gol değişimi"
-            ),
+            "op": event_op,
+            "target": event_target,
             "source": source,
             "ts": now_iso,
         }
