@@ -452,6 +452,7 @@ tbody tr.has-alarm .c0{
   <a href="/stats" target="_blank">İstatistik</a>
   <a href="/debug" target="_blank">Debug</a>
   <span id="wsStatus" style="color:#8fa0bc;font-size:11px">WS: durduruldu</span>
+  <span id="minuteStatus" style="color:#8fa0bc;font-size:11px" title="Aktif maçların dakika kaynağı">DK: -</span>
    <span id="sseStatus" style="color:#8fa0bc;font-size:11px">SSE: bağlanıyor…</span>
  </div>
 </div>
@@ -807,8 +808,24 @@ function render(d){
    ws.last_score_at?'Son dakika verisi: '+ws.last_score_at:'',
    ws.last_error?'Son hata: '+ws.last_error:'',
    'Alınan çerçeve: '+(ws.frames_received||0),
-   'currentScore: '+(ws.score_frames||0)
+   'currentScore kayıtları: '+(ws.score_frames||0)
   ].filter(Boolean).join(' | ');
+ }
+
+ const minuteDiagnostics=LAST_DATA.minute_diagnostics||[];
+ const minuteStatusEl=document.querySelector('#minuteStatus');
+ if(minuteStatusEl){
+  const countStatus=status=>minuteDiagnostics.filter(item=>item.minute_status===status).length;
+  const wsFresh=countStatus('ws_fresh');
+  const rest=countStatus('rest');
+  const stale=minuteDiagnostics.filter(item=>item.ws_reason==='stale').length;
+  const missing=minuteDiagnostics.filter(item=>item.minute==null).length;
+  minuteStatusEl.textContent='DK: WS '+wsFresh+'/'+minuteDiagnostics.length+' · REST '+rest+' · Eski '+stale+' · Boş '+missing;
+  minuteStatusEl.style.color=missing?'#f59e0b':stale?'#f59e0b':'#34d399';
+  minuteStatusEl.title=minuteDiagnostics.map(item=>{
+   const age=item.ws_age_seconds==null?'yaş bilinmiyor':item.ws_age_seconds+' sn';
+   return item.match+' ['+(item.event_id||'ID yok')+']: DK '+(item.minute??'—')+' · kaynak '+item.minute_source+' · WS '+item.ws_reason+' ('+age+')';
+  }).join('\n')||'Aktif maç yok';
  }
 
  const needle=(q.value||'').trim().toLowerCase();
@@ -1902,6 +1919,10 @@ def _handle_ws_frame(payload):
                         row["minute"] = minute_key
                         matrix_changed = True
 
+                    if row.get("minute_source") != "websocket":
+                        row["minute_source"] = "websocket"
+                        matrix_changed = True
+
                     # A fresh currentScore frame is evidence that this known
                     # event is live again after a temporary REST omission.
                     if not row.get("active") or row.get("missing_polls", 0):
@@ -2137,14 +2158,30 @@ def _extract_live_score(raw):
     return ""
 
 
-def _fresh_ws_minute(event_id, now=None):
-    """Return a recent WebSocket minute; reject stale or invalid cache entries."""
+def _ws_minute_diagnostic(event_id, now=None):
+    """Describe WebSocket cache availability without changing freshness policy."""
+    if not event_id:
+        return {
+            "ws_minute": None,
+            "ws_updated_at": None,
+            "ws_age_seconds": None,
+            "ws_fresh": False,
+            "ws_reason": "event_id_missing",
+        }
+
     data = WS_MINUTES.get(str(event_id))
     if not isinstance(data, dict):
-        return None
+        return {
+            "ws_minute": None,
+            "ws_updated_at": None,
+            "ws_age_seconds": None,
+            "ws_fresh": False,
+            "ws_reason": "no_ws_record",
+        }
 
+    updated_raw = data.get("updated_at")
     try:
-        updated_at = datetime.fromisoformat(str(data.get("updated_at") or ""))
+        updated_at = datetime.fromisoformat(str(updated_raw or ""))
         current_time = now or datetime.now(updated_at.tzinfo)
         if updated_at.tzinfo is None and current_time.tzinfo is not None:
             current_time = current_time.replace(tzinfo=None)
@@ -2152,14 +2189,90 @@ def _fresh_ws_minute(event_id, now=None):
             current_time = current_time.replace(tzinfo=updated_at.tzinfo)
         age_seconds = (current_time - updated_at).total_seconds()
     except (TypeError, ValueError, OverflowError):
-        return None
+        return {
+            "ws_minute": _normalize_minute(data.get("minute")),
+            "ws_updated_at": updated_raw,
+            "ws_age_seconds": None,
+            "ws_fresh": False,
+            "ws_reason": "invalid_timestamp",
+        }
 
-    if age_seconds > WS_MINUTE_MAX_AGE_SECONDS:
-        return None
-    if age_seconds < -WS_CLOCK_SKEW_SECONDS:
-        return None
+    minute = _normalize_minute(data.get("minute"))
+    if minute is None:
+        reason = "invalid_minute"
+    elif age_seconds > WS_MINUTE_MAX_AGE_SECONDS:
+        reason = "stale"
+    elif age_seconds < -WS_CLOCK_SKEW_SECONDS:
+        reason = "future_timestamp"
+    else:
+        reason = "fresh"
 
-    return _normalize_minute(data.get("minute"))
+    return {
+        "ws_minute": minute,
+        "ws_updated_at": updated_at.isoformat(timespec="seconds"),
+        "ws_age_seconds": round(age_seconds, 1),
+        "ws_fresh": reason == "fresh",
+        "ws_reason": reason,
+    }
+
+
+def _fresh_ws_minute(event_id, now=None):
+    """Return a recent WebSocket minute; reject stale or invalid cache entries."""
+    diagnostic = _ws_minute_diagnostic(event_id, now=now)
+    if not diagnostic["ws_fresh"]:
+        return None
+    return diagnostic["ws_minute"]
+
+
+def _minute_diagnostics_locked(now=None):
+    """Build per-active-match minute-source diagnostics for the state API."""
+    diagnostics = []
+    for row in MATRIX.values():
+        if not row.get("active"):
+            continue
+
+        event_id = str(row.get("event_id") or "")
+        ws = _ws_minute_diagnostic(event_id, now=now)
+        minute = _normalize_minute(row.get("minute"))
+        source = row.get("minute_source")
+
+        if source not in ("websocket", "rest", "carried", "none"):
+            if ws["ws_fresh"]:
+                source = "websocket"
+            elif minute is not None:
+                source = "carried"
+            else:
+                source = "none"
+
+        if ws["ws_fresh"]:
+            status = "ws_fresh"
+        elif source == "rest":
+            status = "rest"
+        elif minute is not None:
+            status = "carried"
+        elif ws["ws_reason"] == "stale":
+            status = "ws_stale"
+        elif ws["ws_reason"] in ("invalid_timestamp", "future_timestamp", "invalid_minute"):
+            status = "ws_invalid"
+        elif ws["ws_reason"] == "event_id_missing":
+            status = "event_id_missing"
+        elif ws["ws_reason"] == "no_ws_record":
+            status = "no_ws_record"
+        else:
+            status = "minute_missing"
+
+        diagnostics.append({
+            "event_id": event_id,
+            "match": f"{row.get('home') or ''} - {row.get('away') or ''}",
+            "minute": minute,
+            "minute_source": source,
+            "minute_status": status,
+            **ws,
+        })
+
+    return diagnostics
+
+
 
 
 def _extract_live_minute(raw):
@@ -2858,11 +2971,22 @@ def ingest(events, source_label="iddaa"):
             if event_id:
                 row["event_id"] = event_id
 
-            minute = _fresh_ws_minute(event_id) if event_id else None
-            if minute is None:
-                minute = _extract_live_minute(event)
-            if minute is None:
+            ws_minute = _fresh_ws_minute(event_id) if event_id else None
+            rest_minute = _extract_live_minute(event)
+            if ws_minute is not None:
+                minute = ws_minute
+                minute_source = "websocket"
+            elif rest_minute is not None:
+                minute = rest_minute
+                minute_source = "rest"
+            elif row.get("minute") is not None:
                 minute = row.get("minute")
+                minute_source = "carried"
+            else:
+                minute = None
+                minute_source = "none"
+
+            row["minute_source"] = minute_source
             minute_key = _normalize_minute(minute)
             if minute_key is None:
                 row["minute"] = None
@@ -3453,11 +3577,13 @@ def state_payload_locked():
         and not WS_STOP.is_set()
     )
     ws_status = _ws_status_snapshot()
+    minute_diagnostics = _minute_diagnostics_locked()
 
     return json.dumps(
         {
             "minute_keys": FIXED_MINUTE_KEYS,
             "rows": list(MATRIX.values()),
+            "minute_diagnostics": minute_diagnostics,
             "log": LAST_LOG,
             "running": running,
             "ws_running": ws_running,
