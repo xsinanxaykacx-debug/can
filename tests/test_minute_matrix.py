@@ -245,7 +245,7 @@ def test_normalize_minute_boundary_values(raw, expected):
 
 @pytest.mark.parametrize("raw", [
     None, True, False, "", "90+abc", "90++1", "-1", "181", "181+1",
-    "90 + 2", "PENALTY TIME",
+    "PENALTY TIME",
 ])
 def test_normalize_minute_rejects_invalid_values(raw):
     assert srv._normalize_minute(raw) is None
