@@ -250,7 +250,8 @@ def test_alarm_matches_match():
     assert srv._alarm_matches_match(alarm, row2) is False
 
 
-def test_evaluate_alarms_fires_and_cooldown():
+def test_evaluate_alarms_fires_and_cooldown(monkeypatch):
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
     srv.ALARMS.clear()
     srv.ALARM_EVENTS.clear()
     alarm_id = "test-1"
