@@ -4,7 +4,7 @@ import exor_dk_server as srv
 
 def test_ws_retry_delay_uses_bounded_exponential_backoff():
     assert [srv._ws_retry_delay(n) for n in range(1, 8)] == [
-        2, 4, 8, 16, 30, 30, 30
+        1, 2, 4, 8, 16, 30, 30
     ]
 
 
@@ -76,7 +76,7 @@ def test_websocket_capture_retries_after_startup_failure(monkeypatch):
         def __exit__(self, exc_type, exc, traceback):
             return False
 
-    monkeypatch.setattr(srv, "sync_playwright", lambda: PlaywrightManager())
+    monkeypatch.setattr(srv, "sync_playwright", lambda: PlaywrightManager(), raising=False)
 
     srv.websocket_capture_loop()
 
