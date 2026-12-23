@@ -1392,7 +1392,7 @@ def _db_mark_inactive(conn, seen_keys, now_iso):
 
 
 def _db_alarm(conn, event):
-    if conn is None:
+    if conn is None or str(event.get("source") or "").strip().lower() == "test":
         return
     try:
         dbmod.insert_alarm_fired(conn, event)
@@ -1563,6 +1563,9 @@ def _alarm_condition(value, op, target):
 
 
 def evaluate_alarms_locked(row, slot, source="rest", goal_changed=False):
+    # Test/simülasyon olayları canlı alarm geçmişine veya bildirime giremez.
+    if str(source or "").strip().lower() == "test":
+        return []
     if not ALARMS:
         return []
 
