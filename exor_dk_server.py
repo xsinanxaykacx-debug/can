@@ -3490,7 +3490,6 @@ class Handler(BaseHTTPRequestHandler):
             )
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-EXOR-Export-Rows", str(len(filtered_rows)))
-            self.send_header("X-EXOR-Filter-Query", needle[:200])
             self.send_header("X-EXOR-Filter-Hide-Ended", "1" if hide_ended else "0")
             self.send_header("X-EXOR-Filter-Only-Goal", "1" if only_goal else "0")
             self.send_header("Cache-Control", "no-store")
