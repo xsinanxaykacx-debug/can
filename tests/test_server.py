@@ -339,6 +339,34 @@ def test_duplicate_alarm_rules_fire_once_and_share_active_state(monkeypatch):
     srv.ALARM_EVENTS.clear()
 
 
+
+def test_overlapping_alarm_scopes_emit_one_identical_event(monkeypatch):
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+    # Tüm maçlara açık kural ile Tondela'ya özel kural farklı imzalıdır,
+    # ancak aynı maç/oran/koşul için aynı kullanıcı bildirimini üretir.
+    common = {
+        "type": "threshold", "market": "MS1", "op": ">",
+        "value": 3.37, "last_fired_ts": 0,
+    }
+    srv.ALARMS["all-matches"] = dict(common, id="all-matches", match="")
+    srv.ALARMS["tondela-only"] = dict(common, id="tondela-only", match="Tondela")
+    row = {
+        "event_id": "3500001", "date": "2026-12-24", "time": "00:49",
+        "league": "L", "home": "Tondela", "away": "Benfica B",
+    }
+
+    fired = srv.evaluate_alarms_locked(row, {"MS1": "3,42"}, source="rest")
+    assert len(fired) == 1
+    assert len(srv.ALARM_EVENTS) == 1
+    assert srv.ALARMS["all-matches"]["_active_conditions"]["event:3500001"] is True
+    assert srv.ALARMS["tondela-only"]["_active_conditions"]["event:3500001"] is True
+    assert srv.evaluate_alarms_locked(row, {"MS1": "3,42"}, source="rest") == []
+
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+
 def test_alarm_rule_signature_normalizes_numeric_threshold():
     first = {
         "type": "threshold", "match": "Tondela", "market": "MS1",
