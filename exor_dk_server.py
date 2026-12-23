@@ -3061,8 +3061,57 @@ def load_existing_json_locked():
                 row["minute"] = current_minute
             MATRIX[key] = row
 
+        _restore_finished_events_from_ws_log_locked()
+
     except Exception as exc:
         print(f"[JSON YÜKLEME HATASI] {exc}")
+
+
+def _restore_finished_events_from_ws_log_locked():
+    """Replay terminal currentScore markers captured before terminal handling existed."""
+    if not os.path.exists(WS_LOG_PATH):
+        return 0
+
+    restored = set()
+    try:
+        with open(WS_LOG_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    record = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                raw = record.get("raw") if isinstance(record, dict) else None
+                if not raw:
+                    continue
+                restored.update(_find_finished_event_ids(raw))
+    except OSError as exc:
+        print(f"[WS TERMINAL RECOVERY HATA] {exc}")
+        return 0
+
+    changed = 0
+    for event_id in restored:
+        matched = False
+        for row in MATRIX.values():
+            if str(row.get("event_id") or "") != event_id:
+                continue
+            matched = True
+            if (
+                row.get("status") != "ended"
+                or row.get("active") is not False
+                or row.get("minute_source") != "none"
+            ):
+                row["status"] = "ended"
+                row["active"] = False
+                row["minute_source"] = "none"
+                row["missing_polls"] = 0
+                changed += 1
+        if matched:
+            FINISHED_EVENT_IDS.add(event_id)
+
+    if changed:
+        save_json_locked()
+        print(f"[WS] Geçmiş terminal durumları geri yüklendi: {changed} maç")
+    return changed
 
 
 def load_ws_state_locked():
@@ -3082,6 +3131,7 @@ def load_ws_state_locked():
                 if (
                     isinstance(value, dict)
                     and value.get("minute") is not None
+                    and str(event_id) not in FINISHED_EVENT_IDS
                 )
             }
 
