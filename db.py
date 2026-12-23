@@ -117,6 +117,10 @@ def init_db(db_path):
     conn = connect(db_path)
     with _LOCK:
         conn.executescript(SCHEMA)
+        # Eski test alarm kayıtlarını kalıcı geçmişten temizle.
+        conn.execute(
+            "DELETE FROM alarms_fired WHERE LOWER(TRIM(COALESCE(source, ''))) = 'test'"
+        )
     return conn
 
 
@@ -271,6 +275,9 @@ def insert_snapshot(conn, match_id, captured_at, minute_key, score, odds):
 
 
 def insert_alarm_fired(conn, event):
+    # Test kaynaklı olayların üretim alarm geçmişine yazılmasını engelle.
+    if str(event.get("source") or "").strip().lower() == "test":
+        return False
     conn.execute(
         """
         INSERT INTO alarms_fired(
@@ -467,6 +474,7 @@ def stats_alarms_recent(conn, limit=50):
     rows = conn.execute(
         """
         SELECT * FROM alarms_fired
+        WHERE LOWER(TRIM(COALESCE(source, ''))) <> 'test'
         ORDER BY id DESC
         LIMIT ?
         """,
