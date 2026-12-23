@@ -294,6 +294,63 @@ def test_evaluate_alarms_fires_and_cooldown(monkeypatch):
     srv.ALARM_EVENTS.clear()
 
 
+def test_alarm_match_key_prefers_stable_event_id():
+    first = {
+        "event_id": "3499999", "date": "2026-12-24", "time": "20:00",
+        "home": "A", "away": "B",
+    }
+    second = {
+        "event_id": "3499999", "date": "2026-12-24", "time": "20:01",
+        "home": "A", "away": "B",
+    }
+    assert srv._alarm_match_key(first) == srv._alarm_match_key(second)
+
+
+def test_duplicate_alarm_rules_fire_once_and_share_active_state(monkeypatch):
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+    base = {
+        "type": "threshold", "match": "", "market": "MS1",
+        "op": ">", "value": 2.0, "last_fired_ts": 0,
+    }
+    srv.ALARMS["rule-one"] = dict(base, id="rule-one")
+    srv.ALARMS["rule-two"] = dict(base, id="rule-two")
+    row = {
+        "event_id": "3499999", "date": "2026-12-24", "time": "20:00",
+        "league": "L", "home": "A", "away": "B",
+    }
+
+    fired = srv.evaluate_alarms_locked(row, {"MS1": "3,01"}, source="rest")
+    assert len(fired) == 1
+    assert fired[0]["alarm_id"] == "rule-one"
+    assert srv.evaluate_alarms_locked(
+        dict(row, time="20:01"), {"MS1": "3,01"}, source="ws"
+    ) == []
+
+    # Koşul bozulunca yeniden kurulmalı; tekrar aşılınca tek alarm üretmeli.
+    assert srv.evaluate_alarms_locked(row, {"MS1": "2,50"}, source="rest") == []
+    fired_again = srv.evaluate_alarms_locked(
+        row, {"MS1": "3,02"}, source="ws"
+    )
+    assert len(fired_again) == 1
+
+    srv.ALARMS.clear()
+    srv.ALARM_EVENTS.clear()
+
+
+def test_alarm_rule_signature_normalizes_numeric_threshold():
+    first = {
+        "type": "threshold", "match": "Tondela", "market": "MS1",
+        "op": ">", "value": 2.0,
+    }
+    second = {
+        "type": "threshold", "match": " tondela ", "market": "MS1",
+        "op": ">", "value": "2.00",
+    }
+    assert srv._alarm_rule_signature(first) == srv._alarm_rule_signature(second)
+
+
 def test_evaluate_alarms_no_match():
     srv.ALARMS.clear()
     srv.ALARM_EVENTS.clear()
