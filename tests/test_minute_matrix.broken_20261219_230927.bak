@@ -1,0 +1,268 @@
+﻿import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("exor_dk_server", ROOT / "exor_dk_server.py")
+server = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(server)
+
+
+class MinuteMatrixTests(unittest.TestCase):
+    def test_fixed_schema_has_133_ordered_groups_and_13_markets(self):
+        keys = server.FIXED_MINUTE_KEYS
+        self.assertEqual(len(keys), 133)
+        self.assertEqual(keys[:3], ["1", "2", "3"])
+        self.assertEqual(keys[89:93], ["90", "90+1", "90+2", "90+3"])
+        self.assertEqual(keys[-4:], ["120", "120+1", "120+2", "PEN."])
+        self.assertEqual(len(server.MARKETS), 13)
+        self.assertEqual(len([c for c in server.DK_COLS if c != "MIN"]), 14)
+
+    def test_normalize_stoppage_and_penalty_minutes(self):
+        cases = {
+            "90+2": "90+2",
+            "90 + 2'": "90+2",
+            "120+2": "120+2",
+            "PEN": "PEN.",
+            "penalties": "PEN.",
+            "94": "94",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(server._normalize_minute(raw), expected)
+
+    def test_seed_fills_only_short_normal_minute_gaps(self):
+        row = {"dk": {"65": {"SK": "1-0", "MS1": "1,82"}}}
+        server._seed_minute_slot(row, "68", "12:00")
+        for key in ("66", "67", "68"):
+            self.assertEqual(row["dk"][key]["SK"], "1-0")
+            self.assertEqual(row["dk"][key]["MS1"], "1,82")
+
+    def test_seed_fills_stoppage_gaps_without_crossing_base_minute(self):
+        row = {"dk": {"90": {"SK": "1-1", "MS1": "2,10"}}}
+        server._seed_minute_slot(row, "90+3", "12:00")
+        self.assertIn("90+1", row["dk"])
+        self.assertIn("90+2", row["dk"])
+        self.assertIn("90+3", row["dk"])
+        self.assertNotIn("91", row["dk"])
+
+        next_row = {"dk": {"90+2": {"SK": "1-1"}}}
+        server._seed_minute_slot(next_row, "91", "12:01")
+        self.assertNotIn("90+3", next_row["dk"])
+
+    def test_websocket_creates_missing_minute_cell_and_persists_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = {
+                "date": "2026-12-19",
+                "time": "21:00",
+                "league": "Test League",
+                "home": "Home",
+                "away": "Away",
+                "event_id": "3482308",
+                "minute": "93",
+                "last_score": "1-1",
+                "active": True,
+                "dk": {
+                    "93": {
+                        "ts": "21:57",
+                        "MIN": "93'",
+                        "SK": "1-1",
+                        "MS1": "17,45",
+                    }
+                },
+                "snapshots": [],
+            }
+            matrix = {"match": row}
+            with (
+                patch.object(server, "MATRIX", matrix),
+                patch.object(server, "WS_MINUTES", {}),
+                patch.object(server, "JSON_PATH", str(root / "matrix.json")),
+                patch.object(server, "WS_STATE_PATH", str(root / "ws.json")),
+                patch.object(server, "WS_LOG_PATH", str(root / "ws.jsonl")),
+                patch.object(server, "save_hourly_json_backup_locked"),
+            ):
+                frame = {
+                    "type": 1,
+                    "target": "currentScore",
+                    "arguments": [{"id": 3482308, "min": 94}],
+                }
+                server._handle_ws_frame(json.dumps(frame))
+
+                self.assertEqual(row["minute"], "94")
+                self.assertIn("94", row["dk"])
+                self.assertEqual(row["dk"]["94"]["MIN"], "94'")
+                self.assertEqual(row["dk"]["94"]["SK"], "1-1")
+                self.assertEqual(row["dk"]["94"]["MS1"], "17,45")
+
+                saved = json.loads((root / "matrix.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(saved["minute_keys"]), 133)
+                saved_row = saved["rows"][0]
+                self.assertIn("94", saved_row["dk"])
+                self.assertEqual(saved_row["dk"]["94"]["MS1"], "17,45")
+
+                ws_state = json.loads((root / "ws.json").read_text(encoding="utf-8"))
+                self.assertEqual(ws_state["3482308"]["minute"], "94")
+
+    def test_websocket_persists_carried_gaps_even_when_current_cell_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = {
+                "date": "2026-12-19",
+                "time": "21:00",
+                "home": "Home",
+                "away": "Away",
+                "event_id": "777",
+                "minute": "68",
+                "last_score": "1-0",
+                "dk": {
+                    "65": {"SK": "1-0", "MS1": "1,82"},
+                    "68": {"MIN": "68'"},
+                },
+                "snapshots": [],
+            }
+            matrix = {"match": row}
+            with (
+                patch.object(server, "MATRIX", matrix),
+                patch.object(server, "WS_MINUTES", {}),
+                patch.object(server, "JSON_PATH", str(root / "matrix.json")),
+                patch.object(server, "WS_STATE_PATH", str(root / "ws.json")),
+                patch.object(server, "WS_LOG_PATH", str(root / "ws.jsonl")),
+                patch.object(server, "save_hourly_json_backup_locked"),
+            ):
+                frame = {
+                    "type": 1,
+                    "target": "currentScore",
+                    "arguments": [{"id": 777, "min": 68}],
+                }
+                server._handle_ws_frame(json.dumps(frame))
+                self.assertIn("66", row["dk"])
+                self.assertIn("67", row["dk"])
+                self.assertEqual(row["dk"]["68"]["SK"], "1-0")
+                saved = json.loads((root / "matrix.json").read_text(encoding="utf-8"))
+                self.assertIn("66", saved["rows"][0]["dk"])
+                self.assertIn("67", saved["rows"][0]["dk"])
+
+    def test_reload_preserves_websocket_only_cell_not_in_snapshots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "matrix.json"
+            row = {
+                "date": "2026-12-19",
+                "time": "21:00",
+                "home": "Home",
+                "away": "Away",
+                "minute": "94",
+                "snapshots": [
+                    {"minute": "93", "ts": "21:57:09", "score": "1-1", "odds": {}}
+                ],
+                "dk": {
+                    "93": {"MIN": "93'", "SK": "1-1"},
+                    "94": {"MIN": "94'", "SK": "1-1", "MS1": "17,45"},
+                },
+            }
+            path.write_text(json.dumps({"rows": [row]}), encoding="utf-8")
+            with patch.object(server, "JSON_PATH", str(path)), patch.object(server, "MATRIX", {}):
+                server.load_existing_json_locked()
+                loaded = next(iter(server.MATRIX.values()))
+                self.assertIn("94", loaded["dk"])
+                self.assertEqual(loaded["dk"]["94"]["MS1"], "17,45")
+
+    def test_goal_score_transition_preserves_previous_minute(self):
+        matrix = {}
+        with (
+            patch.object(server, "MATRIX", matrix),
+            patch.object(server, "WS_MINUTES", {}),
+            patch.object(server, "save_json_locked"),
+            patch.object(server, "POLL_COUNT", 0),
+            patch.object(server, "LAST_LOG", ""),
+        ):
+            base = {
+                "date": "2026-12-19",
+                "time": "22:30",
+                "league": "Test League",
+                "home": "Bochum",
+                "away": "Magdeburg",
+                "event_id": "goal-test-1",
+            }
+
+            server.ingest([{
+                **base,
+                "minute": 15,
+                "sc": {"score": "0-0"},
+                "markets": {"MS1": "2,00"},
+            }])
+
+            row = next(iter(matrix.values()))
+            self.assertEqual(row["dk"]["15"]["SK"], "0-0")
+            self.assertEqual(row["dk"]["15"]["MS1"], "2,00")
+
+            server.ingest([{
+                **base,
+                "minute": 16,
+                "sc": {"score": "1-0"},
+                "markets": {"MS1": "1,45"},
+            }])
+
+            self.assertEqual(row["dk"]["15"]["SK"], "0-0")
+            self.assertEqual(row["dk"]["15"]["MS1"], "2,00")
+            self.assertEqual(row["dk"]["16"]["SK"], "1-0")
+            self.assertEqual(row["dk"]["16"]["MS1"], "1,45")
+            self.assertEqual(row["last_score"], "1-0")
+            self.assertIn("Gol", server.LAST_LOG); self.assertIn("1", server.LAST_LOG)
+
+            server.ingest([{
+                **base,
+                "minute": 17,
+                "sc": {"score": "1-0"},
+                "markets": {},
+            }])
+
+            self.assertEqual(row["dk"]["15"]["SK"], "0-0")
+            self.assertEqual(row["dk"]["16"]["SK"], "1-0")
+            self.assertEqual(row["dk"]["17"]["SK"], "1-0")
+            self.assertEqual(row["dk"]["17"]["MS1"], "1,45")
+
+    @unittest.skipUnless(server.HAS_XLSX, "openpyxl is not installed")
+    def test_excel_always_exports_133_groups_and_1869_columns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "matrix.json"
+            target = root / "matrix.xlsx"
+            payload = {
+                "markets": server.MARKETS,
+                # Eski dosyadan gelen fazladan market baÅŸlÄ±klarÄ± yok sayÄ±lmalÄ±.
+                "dk_cols": ["SK", "MIN", "OLD_MARKET", "IY1"] + server.MARKETS,
+                "minute_keys": server.FIXED_MINUTE_KEYS,
+                "rows": [{
+                    "date": "2026-12-19",
+                    "time": "21:00",
+                    "league": "Test League",
+                    "home": "Home",
+                    "away": "Away",
+                    "last_score": "1-1",
+                    "minute": "94",
+                    "dk": {"94": {"SK": "1-1", "MS1": "1,50"}},
+                }],
+            }
+            source.write_text(json.dumps(payload), encoding="utf-8")
+            server.export_json_to_xlsx(str(source), str(target))
+
+            import openpyxl
+            workbook = openpyxl.load_workbook(target, read_only=False, data_only=True)
+            sheet = workbook["Canli_DK"]
+            self.assertEqual(sheet.max_column, 7 + 133 * 14)
+            self.assertEqual(sheet.cell(1, 8).value, "DK1")
+            last_group_col = 8 + (133 - 1) * 14
+            self.assertEqual(sheet.cell(1, last_group_col).value, "PEN.")
+            self.assertEqual(sheet.cell(2, 8).value, "SK")
+            self.assertEqual(sheet.cell(2, 9).value, "MS1")
+        self.assertEqual(sheet.cell(2, last_group_col + 13).value, "3,5" + chr(0x00DC))
+            workbook.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
+

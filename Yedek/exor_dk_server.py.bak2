@@ -1,0 +1,2067 @@
+import argparse
+import gzip
+import json
+import os
+import re
+import shutil
+import threading
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+try:
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+    HAS_XLSX = True
+except ImportError:
+    HAS_XLSX = False
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAS_PLAYWRIGHT = True
+except ImportError:
+    HAS_PLAYWRIGHT = False
+
+
+HOST, PORT = "127.0.0.1", 8765
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.path.join(BASE_DIR, "KAYITLAR")
+os.makedirs(OUT_DIR, exist_ok=True)
+
+JSON_PATH = os.path.join(OUT_DIR, "exor-dk-matris.json")
+XLSX_PATH = os.path.join(OUT_DIR, "exor-dk-matris.xlsx")
+DEBUG_PATH = os.path.join(OUT_DIR, "debug_markets.json")
+WS_LOG_PATH = os.path.join(OUT_DIR, "canli_ws_log.jsonl")
+WS_STATE_PATH = os.path.join(OUT_DIR, "canli_dakikalar.json")
+
+MARKETS = [
+    "MS1", "MSX", "MS2",
+    "KGV", "KGY",
+    "0,5A", "0,5Ü",
+    "1,5A", "1,5Ü",
+    "2,5A", "2,5Ü",
+    "3,5A", "3,5Ü",
+]
+
+DK_COLS = ["SK", "MIN"] + MARKETS
+
+IDDAA_HEADERS = {
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8",
+    "Accept-Encoding": "gzip",
+    "Origin": "https://www.iddaa.com",
+    "Referer": "https://www.iddaa.com/",
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    ),
+}
+
+LOCK = threading.RLock()
+MATRIX = {}
+WS_MINUTES = {}
+
+MOCK_DK = 1
+POLL_COUNT = 0
+
+POLL_THREAD = None
+WS_THREAD = None
+
+POLL_STOP = threading.Event()
+WS_STOP = threading.Event()
+
+LAST_BACKUP_KEY = ""
+LAST_BACKUP_FILE = ""
+
+LAST_LOG = "Hazır. Başlat veya Şimdi Çek."
+
+
+# =========================================================
+# HTML ARAYÜZÜ
+# =========================================================
+
+HTML_PAGE = r"""<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXOR|CANORAN</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+ --bg:#090c12;
+ --panel:#111622;
+ --panel2:#171e2e;
+ --line:#253047;
+ --txt:#e6edf7;
+ --mut:#8fa0bc;
+ --up:#34d399;
+ --dn:#f87171;
+ --sel-txt:#eff6ff
+}
+*{box-sizing:border-box}
+body{
+ margin:0;padding:16px;background:var(--bg);color:var(--txt);
+ font:13px/1.45 "Poppins",system-ui,sans-serif
+}
+.top{
+ display:flex;justify-content:space-between;gap:12px;
+ flex-wrap:wrap;align-items:center;margin-bottom:12px
+}
+.title{display:flex;align-items:center;gap:10px}
+.dot{
+ width:9px;height:9px;border-radius:999px;
+ background:#22c55e;box-shadow:0 0 10px #22c55e
+}
+h2{margin:0;font-size:17px;font-weight:700;letter-spacing:.4px}
+.links{display:flex;gap:12px;font-size:12px;flex-wrap:wrap}
+.links a{color:#60a5fa;text-decoration:none}
+.links a:hover{text-decoration:underline}
+.kpis{
+ display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));
+ gap:8px;margin-bottom:12px
+}
+.kpi{
+ background:var(--panel);border:1px solid var(--line);
+ border-radius:10px;padding:9px 12px
+}
+.kpi .l{
+ font-size:11px;color:var(--mut);
+ text-transform:uppercase;letter-spacing:.4px
+}
+.kpi .v{
+ font-size:17px;font-weight:700;
+ font-variant-numeric:tabular-nums;margin-top:2px
+}
+.bar{
+ display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;
+ align-items:center;background:var(--panel);padding:10px;
+ border-radius:10px;border:1px solid var(--line)
+}
+input,button{
+ height:34px;border-radius:8px;border:1px solid var(--line);
+ background:var(--panel2);color:var(--txt);padding:0 11px;
+ font:600 12.5px/1 "Poppins",system-ui,sans-serif
+}
+input{font-weight:500}
+input:focus{outline:none;border-color:#3b82f6}
+button{
+ display:inline-flex;align-items:center;gap:6px;
+ cursor:pointer;transition:filter .15s,transform .05s,opacity .15s
+}
+button svg{
+ width:14px;height:14px;flex:0 0 auto;
+ stroke:currentColor;fill:none;stroke-width:2.2;
+ stroke-linecap:round;stroke-linejoin:round
+}
+button:hover{filter:brightness(1.1)}
+button:active{transform:translateY(1px)}
+button.is-active{
+ opacity:.62;filter:saturate(.75);
+ box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);
+ transform:translateY(1px)
+}
+button.is-busy{opacity:.5;pointer-events:none}
+.btn-start{background:#16a34a;border-color:#22c55e;color:#fff}
+.btn-stop{background:#2563eb;border-color:#3b82f6;color:#fff}
+.btn-once{background:#ea580c;border-color:#f97316;color:#fff}
+.btn-clear{background:#dc2626;border-color:#ef4444;color:#fff}
+.btn-export{background:#475569;border-color:#64748b;color:#fff}
+.chk{
+ display:flex;gap:6px;align-items:center;padding:0 10px;
+ height:34px;border:1px solid var(--line);
+ border-radius:8px;background:var(--panel2);
+ cursor:pointer;user-select:none;font-size:12px
+}
+.chk input{height:auto}
+pre{
+ margin:0 0 10px;background:var(--panel);padding:9px 12px;
+ border-radius:8px;border:1px solid var(--line);color:#cbd5e1;
+ font:11.5px/1.45 "Poppins",monospace;
+ max-height:70px;overflow:auto;font-variant-numeric:tabular-nums
+}
+.tw{
+ overflow:auto;max-height:65vh;border:1px solid var(--line);
+ border-radius:10px;background:var(--panel)
+}
+table{
+ border-collapse:separate;border-spacing:0;font-size:11.5px;
+ white-space:nowrap;font-variant-numeric:tabular-nums;width:max-content
+}
+th,td{
+ border-right:1px solid #1e283b;border-bottom:1px solid #1e283b;
+ padding:5px 7px;text-align:center
+}
+thead th{
+ position:sticky;top:0;z-index:4;
+ background:#141b2b;color:#cbd5e1;font-weight:600
+}
+thead tr:nth-child(2) th{top:27px;background:#0f1420;color:var(--mut)}
+thead tr:nth-child(3) th{
+ top:54px;background:#0b1019;color:#64748b;
+ font-size:10.5px;font-weight:500
+}
+td.m{text-align:left;background:var(--panel)}
+.c0{position:sticky;left:0;min-width:88px;background:var(--panel)!important}
+.c1{position:sticky;left:88px;min-width:58px;background:var(--panel)!important}
+.c2{position:sticky;left:146px;min-width:175px;background:var(--panel)!important}
+.c3{position:sticky;left:321px;min-width:140px;background:var(--panel)!important}
+.c4{position:sticky;left:461px;min-width:140px;background:var(--panel)!important}
+.c5{
+ position:sticky;left:601px;min-width:60px;background:#161c2b!important;
+ border-right:2px solid #334155!important;text-align:center!important
+}
+thead .c0,thead .c1,thead .c2,thead .c3,thead .c4,thead .c5{
+ z-index:6;background:#131a29!important
+}
+thead tr:nth-child(2) .c0,thead tr:nth-child(2) .c1,
+thead tr:nth-child(2) .c2,thead tr:nth-child(2) .c3,
+thead tr:nth-child(2) .c4,thead tr:nth-child(2) .c5{
+ z-index:6;background:#0e131e!important
+}
+thead tr:nth-child(3) .c0,thead tr:nth-child(3) .c1,
+thead tr:nth-child(3) .c2,thead tr:nth-child(3) .c3,
+thead tr:nth-child(3) .c4,thead tr:nth-child(3) .c5{
+ z-index:6;background:#0b1019!important
+}
+tbody .c0,tbody .c1,tbody .c2,
+tbody .c3,tbody .c4,tbody .c5{z-index:2}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#182235!important}
+tbody tr.ended{opacity:.56}
+tbody tr.ended td{background:#0d1017!important}
+tbody tr.selected td{
+ background:#172554!important;color:var(--sel-txt);
+ border-bottom-color:#3b82f6
+}
+tbody tr.selected .c0,tbody tr.selected .c1,
+tbody tr.selected .c2,tbody tr.selected .c3,
+tbody tr.selected .c4,tbody tr.selected .c5{
+ background:#1e3a8a!important
+}
+.sk{font-weight:700;color:#fbbf24;background:rgba(245,158,11,.09)}
+.sk-chg{background:rgba(245,158,11,.26)!important;color:#fde68a!important}
+.dk{color:#fbbf24;font-weight:700;background:rgba(251,191,36,.08)}
+.up{color:var(--up);background:rgba(52,211,153,.14);font-weight:600}
+.dn{color:var(--dn);background:rgba(248,113,113,.15);font-weight:600}
+.grp-a{background:#162238!important;color:#93c5fd!important}
+.grp-b{background:#152529!important;color:#6ee7b7!important}
+@media(max-width:700px){
+ body{padding:8px}
+ .kpis{grid-template-columns:repeat(2,minmax(100px,1fr))}
+}
+</style>
+</head>
+
+<body>
+<div class="top">
+ <div class="title"><span class="dot"></span><h2>EXOR|CANORAN</h2></div>
+ <div class="links">
+  <a href="/download">JSON indir</a>
+  <a href="/download-xlsx">Excel indir</a>
+  <a href="/debug" target="_blank">Debug</a>
+ </div>
+</div>
+
+<div class="kpis">
+ <div class="kpi"><div class="l">Canlı Maç</div><div class="v" id="kLive">0</div></div>
+ <div class="kpi"><div class="l">Gizlenen (Biten)</div><div class="v" id="kEnded">0</div></div>
+ <div class="kpi"><div class="l">Gol Değişimi</div><div class="v" id="kGoal">0</div></div>
+ <div class="kpi"><div class="l">Toplam Satır</div><div class="v" id="kTotal">0</div></div>
+</div>
+
+<div class="bar">
+ <button class="btn-start" onclick="ctrl('start')">
+  <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+  Başlat
+ </button>
+ <button class="btn-stop" onclick="ctrl('stop')">
+  <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" fill="currentColor" stroke="none"/></svg>
+  Durdur
+ </button>
+ <button class="btn-once" onclick="ctrl('once')">
+  <svg viewBox="0 0 24 24"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+  Şimdi Çek
+ </button>
+ <button class="btn-clear" onclick="ctrl('clear')">
+  <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+  Sıfırla
+ </button>
+ <button class="btn-export" onclick="ctrl('export')">Excel Oluştur</button>
+
+ <input id="sec" type="number" value="50" min="5" max="300" style="width:72px" title="Zamanlayıcı (sn)">
+ <input id="q" placeholder="Takım veya lig ara..." oninput="render(LAST_DATA)" style="width:185px">
+
+ <label class="chk"><input id="hideEnded" type="checkbox" checked onchange="render(LAST_DATA)"> Bitenleri Gizle</label>
+ <label class="chk"><input id="onlyGoal" type="checkbox" onchange="render(LAST_DATA)"> Sadece Gol Olan</label>
+</div>
+
+<pre id="log">Bağlanıyor...</pre>
+
+<div class="tw">
+ <table id="tbl"><thead></thead><tbody></tbody></table>
+</div>
+
+<script>
+const COLS = ["SK","MIN","MS1","MSX","MS2","KGV","KGY","0,5A","0,5Ü","1,5A","1,5Ü","2,5A","2,5Ü","3,5A","3,5Ü"];
+
+let LAST_DATA = {rows:[],log:'',running:false};
+let SELECTED_KEY = '';
+let ACTIVE_CTRL = '';
+
+const btnMap = {
+ start:document.querySelector('.btn-start'),
+ stop:document.querySelector('.btn-stop'),
+ once:document.querySelector('.btn-once'),
+ clear:document.querySelector('.btn-clear'),
+ export:document.querySelector('.btn-export')
+};
+
+const toNum = v => {
+ const n = parseFloat(String(v||'').replace(',','.'));
+ return Number.isFinite(n) ? n : null;
+};
+
+const rowKey = r => `${r.date||''}|${r.time||''}|${r.home||''}|${r.away||''}`;
+
+function syncButtons(running){
+ Object.entries(btnMap).forEach(([k,el])=>{
+  if(!el)return;
+  const on=(k==='start'&&running)||
+   (k==='stop'&&!running&&ACTIVE_CTRL==='stop')||
+   (k===ACTIVE_CTRL&&k!=='start');
+  el.classList.toggle('is-active',on);
+ });
+}
+
+async function ctrl(act){
+ const target=btnMap[act];
+ if(target)target.classList.add('is-busy');
+ ACTIVE_CTRL=act;
+ try{
+  const r=await fetch('/api/'+act,{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({mode:'iddaa',url:'',interval:Number(sec.value)||50})
+  });
+  const data=await r.json();
+  render(data);
+  if(act==='export' && data.log && data.log.includes('Excel oluşturuldu')){
+   window.location.href='/download-xlsx';
+  }
+ }catch(e){
+  log.textContent='İstek hatası: '+e;
+ }finally{
+  if(target)target.classList.remove('is-busy');
+ }
+}
+
+function hasGoalChange(r){
+ const vals=Object.keys(r.dk||{})
+  .sort((a,b)=>+a-+b)
+  .map(k=>(r.dk[k]||{}).SK)
+  .filter(Boolean);
+ return new Set(vals).size>1;
+}
+
+function esc(v){
+ return String(v??'').replace(/[&<>"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+
+function render(d){
+ LAST_DATA=d||{rows:[],log:'',running:false};
+ syncButtons(Boolean(LAST_DATA.running));
+
+ const allRows=LAST_DATA.rows||[];
+ const liveCount=allRows.filter(r=>r.active).length;
+ const endedCount=allRows.length-liveCount;
+ const goalRows=allRows.filter(hasGoalChange);
+
+ kLive.textContent=liveCount;
+ kEnded.textContent=endedCount;
+ kGoal.textContent=goalRows.length;
+ kTotal.textContent=allRows.length;
+ log.textContent=LAST_DATA.log||'';
+
+ const needle=(q.value||'').trim().toLowerCase();
+
+ const rows=allRows.filter(r=>{
+  if(hideEnded.checked&&!r.active)return false;
+  if(onlyGoal.checked&&!hasGoalChange(r))return false;
+  if(needle&&!`${r.league||''} ${r.home||''} ${r.away||''}`.toLowerCase().includes(needle))return false;
+  return true;
+ });
+
+ let maxT=1;
+ const slotTs={};
+
+ rows.forEach(r=>Object.entries(r.dk||{}).forEach(([k,v])=>{
+  const n=+k;
+  if(n>maxT)maxT=n;
+  if(v&&v.ts&&!slotTs[k])slotTs[k]=v.ts;
+ }));
+
+ let h1='<th colspan="6" class="c0">Maç</th>';
+ let h2='<th class="c0">Tarih</th><th class="c1">Saat</th><th class="c2">Lig</th><th class="c3">Ev</th><th class="c4">Dep</th><th class="c5">Skor</th>';
+ let h3='<th class="c0"></th><th class="c1"></th><th class="c2"></th><th class="c3"></th><th class="c4"></th><th class="c5"></th>';
+
+ for(let i=1;i<=maxT;i++){
+  const cls=i%2===1?'grp-a':'grp-b';
+  const tsLbl=slotTs[String(i)]||'';
+  h1+=`<th class="${cls}" colspan="${COLS.length}">T${i}</th>`;
+  h3+=`<th class="${cls}" colspan="${COLS.length}">${esc(tsLbl)}</th>`;
+  COLS.forEach(m=>h2+=`<th class="${cls}">${m}</th>`);
+ }
+
+ tbl.tHead.innerHTML=`<tr>${h1}</tr><tr>${h2}</tr><tr>${h3}</tr>`;
+
+ tbl.tBodies[0].innerHTML=rows.map(r=>{
+  const key=rowKey(r);
+  const meta=[r.date,r.time,r.league,r.home,r.away,r.last_score||''];
+  let tds=meta.map((v,idx)=>`<td class="m c${idx}${idx===5?' sk':''}">${esc(v||'')}</td>`);
+  let prevSk='',prevOdd={};
+
+  for(let i=1;i<=maxT;i++){
+   const b=(r.dk||{})[String(i)]||{};
+
+   COLS.forEach(m=>{
+    const val=b[m]||'';
+    let cls='';
+
+    if(m==='SK'){
+     cls='sk'+(val&&prevSk&&val!==prevSk?' sk-chg':'');
+     if(val)prevSk=val;
+    }else if(m==='MIN'){
+     cls='dk';
+    }else{
+     const cur=toNum(val),prev=prevOdd[m];
+     if(cur!==null&&prev!==null){
+      if(cur>prev)cls='up';
+      else if(cur<prev)cls='dn';
+     }
+     if(cur!==null)prevOdd[m]=cur;
+    }
+
+    tds.push(`<td class="${cls}">${esc(val)}</td>`);
+   });
+  }
+
+  const selCls=key===SELECTED_KEY?' selected':'';
+  return `<tr data-key="${encodeURIComponent(key)}" class="${r.active?'':'ended'}${selCls}">${tds.join('')}</tr>`;
+ }).join('');
+}
+
+tbl.tBodies[0].addEventListener('click',ev=>{
+ const tr=ev.target.closest('tr');
+ if(!tr)return;
+ SELECTED_KEY=decodeURIComponent(tr.dataset.key||'');
+ tbl.tBodies[0].querySelectorAll('tr.selected').forEach(x=>x.classList.remove('selected'));
+ tr.classList.add('selected');
+});
+
+async function poll(){
+ try{
+  const r=await fetch('/api/state');
+  render(await r.json());
+ }catch(e){
+  log.textContent='Sunucu bağlantısı kesildi: '+e;
+ }
+}
+
+poll();
+setInterval(poll,3000);
+</script>
+</body>
+</html>"""
+
+
+# =========================================================
+# GENEL YARDIMCILAR
+# =========================================================
+
+def fmt_odd(v):
+    if v is None or v == "":
+        return ""
+
+    try:
+        n = float(str(v).replace(",", "."))
+        return f"{n:.2f}".replace(".", ",") if n > 1 else ""
+    except (ValueError, TypeError):
+        return ""
+
+
+def http_json(url, timeout=15):
+    req = Request(url, headers=IDDAA_HEADERS)
+
+    with urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+
+        if (
+            resp.headers.get("Content-Encoding", "").lower() == "gzip"
+            or raw[:2] == b"\x1f\x8b"
+        ):
+            raw = gzip.decompress(raw)
+
+    return json.loads(raw.decode("utf-8", errors="replace"))
+
+
+# =========================================================
+# WEBSOCKET GERÇEK DAKİKA
+# =========================================================
+
+def _event_id(obj):
+    if not isinstance(obj, dict):
+        return None
+
+    for key in ("eventId", "event_id", "eid", "i", "id"):
+        value = obj.get(key)
+
+        if value is not None and not isinstance(value, (dict, list)):
+            return str(value)
+
+    return None
+
+
+def _find_current_score(obj, inherited_id=None):
+    found = []
+
+    if isinstance(obj, str):
+        try:
+            obj = json.loads(obj)
+        except (ValueError, TypeError):
+            return found
+
+    if isinstance(obj, list):
+        for item in obj:
+            found.extend(_find_current_score(item, inherited_id))
+
+        return found
+
+    if not isinstance(obj, dict):
+        return found
+
+    current_id = _event_id(obj) or inherited_id
+
+    for key, value in obj.items():
+
+        if str(key).lower() == "currentscore":
+            score_data = value
+
+            if isinstance(score_data, dict):
+                eid = _event_id(score_data) or current_id
+                data = score_data.get("data")
+
+                if isinstance(data, dict):
+                    eid = _event_id(data) or eid
+
+                    minute_value = data.get("min")
+
+                    if minute_value is None:
+                        minute_value = data.get("dk")
+
+                else:
+                    minute_value = score_data.get("min")
+
+                    if minute_value is None:
+                        minute_value = score_data.get("dk")
+
+                if eid is not None and minute_value is not None:
+                    try:
+                        minute = int(float(
+                            str(minute_value).replace("'", "").strip()
+                        ))
+
+                        if 0 <= minute <= 150:
+                            found.append((str(eid), minute))
+
+                    except (ValueError, TypeError):
+                        pass
+
+        elif isinstance(value, (dict, list)):
+            found.extend(_find_current_score(value, current_id))
+
+    msg_type = str(
+        obj.get("type") or obj.get("name") or obj.get("event") or ""
+    ).lower()
+
+    if msg_type == "currentscore":
+        data = obj.get("data", {})
+
+        if isinstance(data, dict):
+            eid = _event_id(data) or current_id
+            minute_value = data.get("min")
+
+            if minute_value is None:
+                minute_value = data.get("dk")
+
+            if eid is not None and minute_value is not None:
+                try:
+                    minute = int(float(str(minute_value).strip()))
+
+                    if 0 <= minute <= 150:
+                        found.append((str(eid), minute))
+
+                except (ValueError, TypeError):
+                    pass
+
+    return list(dict.fromkeys(found))
+
+
+def _handle_ws_frame(payload):
+    if isinstance(payload, bytes):
+        raw = payload.decode("utf-8", errors="replace")
+    else:
+        raw = str(payload)
+
+    raw = raw.strip()
+
+    if not raw:
+        return
+
+    parsed_items = []
+
+    # Önce standart JSON olarak dene.
+    try:
+        parsed_items.append(json.loads(raw))
+    except json.JSONDecodeError:
+        # Birden fazla JSON nesnesini arka arkaya ayrıştır.
+        decoder = json.JSONDecoder()
+        position = 0
+
+        while position < len(raw):
+            while position < len(raw) and (
+                raw[position].isspace() or raw[position] in "\x00"
+            ):
+                position += 1
+
+            if position >= len(raw):
+                break
+
+            try:
+                obj, end_position = decoder.raw_decode(raw, position)
+                parsed_items.append(obj)
+                position = end_position
+            except json.JSONDecodeError:
+                position += 1
+
+    records = []
+
+    for item in parsed_items:
+        records.extend(_find_current_score(item))
+
+    # Tekrarlanan event ID kayıtlarını son değerle birleştir.
+    unique_records = {}
+
+    for event_id, minute in records:
+        if event_id and minute is not None:
+            unique_records[str(event_id)] = minute
+
+    records = list(unique_records.items())
+
+    now = datetime.now().isoformat(timespec="seconds")
+
+    # Ham mesajları da kaydet; ayrıştırma başarısız olsa bile veri kaybolmasın.
+    try:
+        with LOCK:
+            with open(WS_LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(json.dumps({
+                    "captured_at": now,
+                    "records": [
+                        {
+                            "event_id": eid,
+                            "minute": minute
+                        }
+                        for eid, minute in records
+                    ],
+                    "raw": raw[:20000],
+                    "parsed_count": len(parsed_items)
+                }, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        print(f"[WS LOG HATA] {exc}")
+
+    if not records:
+        return
+
+    try:
+        with LOCK:
+            for event_id, minute in records:
+                WS_MINUTES[event_id] = {
+                    "minute": minute,
+                    "updated_at": now
+                }
+
+            tmp = WS_STATE_PATH + ".tmp"
+
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(
+                    WS_MINUTES,
+                    f,
+                    ensure_ascii=False,
+                    indent=2
+                )
+
+            os.replace(tmp, WS_STATE_PATH)
+
+        for event_id, minute in records:
+            print(
+                f"[WS DAKIKA] event_id={event_id} dakika={minute}'"
+            )
+
+    except Exception as exc:
+        print(f"[WS KAYIT HATA] {exc}")
+
+
+def websocket_capture_loop():
+    if not HAS_PLAYWRIGHT:
+        print("[WS] Playwright kurulu değil. Dakika yakalama kapalı.")
+        return
+
+    print("[WS] İddaa WebSocket dinleyicisi başlatılıyor...")
+
+    try:
+        with sync_playwright() as p:
+
+            browser = p.chromium.launch(headless=False)
+            context = browser.new_context()
+            page = context.new_page()
+
+            def on_websocket(ws):
+                print(f"[WS BAĞLANTI] {ws.url}")
+                ws.on("framereceived", _handle_ws_frame)
+
+            page.on("websocket", on_websocket)
+
+            page.goto(
+                "https://www.iddaa.com",
+                wait_until="domcontentloaded",
+                timeout=60000
+            )
+
+            print("[WS] İddaa sayfası açıldı.")
+            print("[WS] Canlı Futbol bölümüne gir.")
+
+            while not WS_STOP.is_set():
+                page.wait_for_timeout(500)
+
+            context.close()
+            browser.close()
+
+    except Exception as exc:
+        print(f"[WS HATA] {exc}")
+
+
+def start_ws_capture():
+    global WS_THREAD
+
+    if not HAS_PLAYWRIGHT:
+        print("[WS] Playwright kurulu değil.")
+        return
+
+    if WS_THREAD and WS_THREAD.is_alive():
+        return
+
+    WS_STOP.clear()
+
+    WS_THREAD = threading.Thread(
+        target=websocket_capture_loop,
+        daemon=True
+    )
+
+    WS_THREAD.start()
+
+
+# =========================================================
+# REST SKOR
+# =========================================================
+
+def _extract_live_score(raw):
+    sc = raw.get("sc") if isinstance(raw.get("sc"), dict) else {}
+
+    for key in ("score", "ft", "current", "result"):
+        value = sc.get(key)
+
+        if isinstance(value, str):
+            m = re.search(r"(\d+)\s*[-:]\s*(\d+)", value)
+
+            if m:
+                return f"{m.group(1)}-{m.group(2)}"
+
+    m_list = raw.get("m")
+
+    if isinstance(m_list, list):
+        for mkt in m_list:
+
+            if not isinstance(mkt, dict):
+                continue
+
+            if int(mkt.get("st") or 0) == 23:
+                sov = str(mkt.get("sov") or "").strip()
+                m = re.search(r"^(\d+)\s*[:\-]\s*(\d+)$", sov)
+
+                if m:
+                    return f"{m.group(1)}-{m.group(2)}"
+
+    return ""
+
+
+def _extract_live_minute(raw):
+    """
+    REST dakikası yalnızca açıkça gelen alanlardan okunur.
+    Zaman hesabı veya oran piyasası üzerinden tahmin yapılmaz.
+    """
+    for key in ("live_minute", "minute", "min", "elapsed", "dk"):
+        value = raw.get(key)
+
+        if value is not None:
+            try:
+                minute = int(float(str(value).strip()))
+
+                if 0 <= minute <= 150:
+                    return minute
+
+            except (ValueError, TypeError):
+                pass
+
+    sc = raw.get("sc") if isinstance(raw.get("sc"), dict) else {}
+
+    for key in ("minute", "min", "elapsed", "dk"):
+        value = sc.get(key)
+
+        if value is not None:
+            try:
+                minute = int(float(str(value).strip()))
+
+                if 0 <= minute <= 150:
+                    return minute
+
+            except (ValueError, TypeError):
+                pass
+
+    return None
+
+
+def fetch_iddaa_live(custom_url=""):
+    urls = [custom_url] if custom_url else [
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0",
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0",
+    ]
+
+    comp_map = {}
+
+    try:
+        comp_data = http_json(
+            "https://sportsbookv2.iddaa.com/sportsbook/competitions",
+            timeout=12
+        )
+
+        comps = (
+            comp_data.get("data")
+            if isinstance(comp_data, dict)
+            else comp_data
+        )
+
+        if isinstance(comps, list):
+            for c in comps:
+
+                if not isinstance(c, dict):
+                    continue
+
+                cid = c.get("i")
+
+                if cid is not None:
+                    cname = str(
+                        c.get("n") or c.get("sn") or "Diğer Lig"
+                    ).strip()
+
+                    ccountry = str(c.get("cid") or "").strip()
+
+                    comp_map[int(cid)] = (
+                        f"{ccountry} · {cname}"
+                        if ccountry else cname
+                    )
+
+    except Exception:
+        pass
+
+    merged = {}
+    errors = []
+    debug_samples = []
+
+    for url in urls:
+        try:
+            payload = http_json(url, timeout=15)
+
+            data = (
+                payload.get("data")
+                if isinstance(payload, dict)
+                else payload
+            )
+
+            events = (
+                data.get("events")
+                if isinstance(data, dict)
+                else (data if isinstance(data, list) else [])
+            )
+
+            for event in events:
+
+                if not isinstance(event, dict):
+                    continue
+
+                if int(event.get("sid") or 0) != 1:
+                    continue
+
+                event_id = str(
+                    event.get("i") or event.get("id") or ""
+                )
+
+                if not event_id:
+                    continue
+
+                if int(event.get("s") or 0) != 1:
+                    continue
+
+                ci = event.get("ci")
+
+                league = (
+                    comp_map.get(int(ci), str(ci or "Diğer Lig"))
+                    if str(ci or "").isdigit()
+                    else str(ci or "Diğer Lig")
+                )
+
+                ts = event.get("d")
+
+                date_str = datetime.now().strftime("%Y-%m-%d")
+                time_str = "00:00"
+
+                if ts:
+                    try:
+                        dt = datetime.fromtimestamp(float(ts))
+                        date_str = dt.strftime("%Y-%m-%d")
+                        time_str = dt.strftime("%H:%M")
+                    except Exception:
+                        pass
+
+                sc = (
+                    event.get("sc")
+                    if isinstance(event.get("sc"), dict)
+                    else {}
+                )
+
+                markets = (
+                    event.get("m")
+                    if isinstance(event.get("m"), list)
+                    else []
+                )
+
+                item = {
+                    "id": event_id,
+                    "event_id": event_id,
+                    "date": date_str,
+                    "time": time_str,
+                    "league": league,
+                    "home": str(event.get("hn") or "").strip(),
+                    "away": str(event.get("an") or "").strip(),
+                    "sc": sc,
+                    "m": markets,
+                    "minute": _extract_live_minute(event),
+                }
+
+                if len(debug_samples) < 3 and markets:
+                    debug_samples.append({
+                        "id": event_id,
+                        "match": (
+                            f"{item['home']} - {item['away']}"
+                        ),
+                        "sc": sc,
+                        "minute_extracted": item["minute"],
+                        "markets": [
+                            {
+                                "t": mkt.get("t"),
+                                "st": mkt.get("st"),
+                                "sov": mkt.get("sov"),
+                                "name": mkt.get("name"),
+                                "o": mkt.get("o"),
+                            }
+                            for mkt in markets[:12]
+                            if isinstance(mkt, dict)
+                        ],
+                    })
+
+                previous = merged.get(event_id)
+
+                if (
+                    not previous
+                    or len(item["m"]) >= len(previous["m"])
+                ):
+                    merged[event_id] = item
+
+        except Exception as exc:
+            errors.append(
+                f"{url.split('?')[0]} -> {exc}"
+            )
+
+    if debug_samples:
+        try:
+            with open(DEBUG_PATH, "w", encoding="utf-8") as f:
+                json.dump(
+                    debug_samples,
+                    f,
+                    ensure_ascii=False,
+                    indent=2
+                )
+        except Exception:
+            pass
+
+    if not merged and errors:
+        raise RuntimeError(
+            "İddaa erişilemedi: " + " | ".join(errors)
+        )
+
+    return list(merged.values())
+
+
+# =========================================================
+# ORANLAR
+# =========================================================
+
+def extract_iddaa_markets(raw):
+    out = {}
+
+    src = raw.get("markets") or raw.get("odds") or {}
+
+    if isinstance(src, dict):
+        for key in MARKETS:
+            value = fmt_odd(src.get(key))
+
+            if value:
+                out[key] = value
+
+    m_list = raw.get("m")
+
+    if not isinstance(m_list, list):
+        return out
+
+    for mkt in m_list:
+
+        if not isinstance(mkt, dict):
+            continue
+
+        st = int(mkt.get("st") or 0)
+        sov_raw = str(mkt.get("sov") or "").strip()
+        sov = sov_raw.replace(".", ",")
+
+        outcomes = (
+            mkt.get("o")
+            if isinstance(mkt.get("o"), list)
+            else []
+        )
+
+        if st == 4 and not sov_raw:
+
+            for outcome in outcomes:
+
+                if not isinstance(outcome, dict):
+                    continue
+
+                odd = fmt_odd(outcome.get("odd"))
+
+                if not odd:
+                    continue
+
+                name = str(
+                    outcome.get("n") or ""
+                ).strip()
+
+                if name == "1":
+                    out.setdefault("MS1", odd)
+
+                elif name in ("0", "X"):
+                    out.setdefault("MSX", odd)
+
+                elif name == "2":
+                    out.setdefault("MS2", odd)
+
+        elif st == 131:
+
+            for outcome in outcomes:
+
+                if not isinstance(outcome, dict):
+                    continue
+
+                odd = fmt_odd(outcome.get("odd"))
+
+                if not odd:
+                    continue
+
+                name = re.sub(
+                    r"\s+",
+                    "",
+                    str(outcome.get("n") or "").lower()
+                )
+
+                if name in ("var", "kgvar", "evet"):
+                    out.setdefault("KGV", odd)
+
+                elif name in ("yok", "kgyok", "hayır", "hayir"):
+                    out.setdefault("KGY", odd)
+
+        elif st == 14 and sov in (
+            "0,5", "1,5", "2,5", "3,5"
+        ):
+
+            for outcome in outcomes:
+
+                if not isinstance(outcome, dict):
+                    continue
+
+                odd = fmt_odd(outcome.get("odd"))
+
+                if not odd:
+                    continue
+
+                name = re.sub(
+                    r"\s+",
+                    "",
+                    str(outcome.get("n") or "").lower()
+                )
+
+                if "alt" in name or name == "a":
+                    out.setdefault(f"{sov}A", odd)
+
+                elif (
+                    "üst" in name
+                    or "ust" in name
+                    or name == "ü"
+                ):
+                    out.setdefault(f"{sov}Ü", odd)
+
+    return out
+
+
+# =========================================================
+# MATRİS / JSON KAYIT
+# =========================================================
+
+def _resolve_slot(row, poll_seq):
+    """
+    T1, T2 ... çekim sırasıdır.
+    Gerçek maç dakikası MIN sütununda ayrı tutulur.
+    """
+    if (
+        row.get("last_poll") == poll_seq
+        and row.get("last_dk", 0) > 0
+    ):
+        return row["last_dk"]
+
+    return min(120, (row.get("last_dk") or 0) + 1)
+
+
+def save_hourly_json_backup_locked():
+    global LAST_BACKUP_KEY, LAST_BACKUP_FILE
+
+    if not os.path.exists(JSON_PATH):
+        return
+
+    now = datetime.now()
+    hour_key = now.strftime("%Y%m%d_%H")
+
+    if hour_key == LAST_BACKUP_KEY:
+        return
+
+    backup_name = (
+        f"exor-dk-matris_{now.strftime('%Y%m%d_%H00')}.json"
+    )
+
+    backup_path = os.path.join(OUT_DIR, backup_name)
+
+    try:
+        shutil.copy2(JSON_PATH, backup_path)
+        LAST_BACKUP_KEY = hour_key
+        LAST_BACKUP_FILE = backup_path
+
+    except Exception:
+        pass
+
+
+def save_json_locked():
+    payload = {
+        "updated_at": datetime.now().isoformat(timespec="seconds"),
+        "poll_count": POLL_COUNT,
+        "markets": MARKETS,
+        "dk_cols": DK_COLS,
+        "rows": list(MATRIX.values()),
+    }
+
+    tmp_path = JSON_PATH + ".tmp"
+
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(
+            payload,
+            f,
+            ensure_ascii=False,
+            separators=(",", ":")
+        )
+
+    os.replace(tmp_path, JSON_PATH)
+    save_hourly_json_backup_locked()
+
+
+def load_existing_json_locked():
+    if not os.path.exists(JSON_PATH):
+        return
+
+    try:
+        with open(JSON_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        for row in data.get("rows") or []:
+
+            key = (
+                f"{row.get('date')}|{row.get('time')}|"
+                f"{row.get('home')}|{row.get('away')}"
+            )
+
+            row["active"] = False
+            row.setdefault("snapshots", [])
+            row.setdefault("dk", {})
+
+            MATRIX[key] = row
+
+    except Exception as exc:
+        print(f"[JSON YÜKLEME HATASI] {exc}")
+
+
+def load_ws_state_locked():
+    global WS_MINUTES
+
+    if not os.path.exists(WS_STATE_PATH):
+        return
+
+    try:
+        with open(WS_STATE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        if isinstance(data, dict):
+            WS_MINUTES = {
+                str(event_id): value
+                for event_id, value in data.items()
+                if (
+                    isinstance(value, dict)
+                    and value.get("minute") is not None
+                )
+            }
+
+        print(
+            f"[WS] Önceki dakika kayıtları yüklendi: "
+            f"{len(WS_MINUTES)}"
+        )
+
+    except Exception as exc:
+        print(f"[WS STATE HATA] {exc}")
+
+
+def ingest(events, source_label="iddaa"):
+    global LAST_LOG, POLL_COUNT
+
+    with LOCK:
+        POLL_COUNT += 1
+        seq = POLL_COUNT
+
+    cnt = 0
+    goal_events = 0
+    seen_keys = set()
+
+    now_hhmm = datetime.now().strftime("%H:%M")
+    now_hms = datetime.now().strftime("%H:%M:%S")
+
+    with LOCK:
+
+        for event in events:
+
+            if not isinstance(event, dict):
+                continue
+
+            home = str(
+                event.get("home") or event.get("hn") or ""
+            ).strip()
+
+            away = str(
+                event.get("away") or event.get("an") or ""
+            ).strip()
+
+            if not home or not away:
+                continue
+
+            date = str(
+                event.get("date")
+                or datetime.now().strftime("%Y-%m-%d")
+            )
+
+            time_s = str(event.get("time") or "00:00")
+            league = str(
+                event.get("league") or event.get("ci") or "Diğer Lig"
+            )
+
+            key = f"{date}|{time_s}|{home}|{away}"
+            seen_keys.add(key)
+
+            row = MATRIX.setdefault(
+                key,
+                {
+                    "date": date,
+                    "time": time_s,
+                    "league": league,
+                    "home": home,
+                    "away": away,
+                    "event_id": str(
+                        event.get("event_id") or event.get("id") or ""
+                    ),
+                    "last_dk": 0,
+                    "last_poll": 0,
+                    "last_score": "",
+                    "active": True,
+                    "dk": {},
+                    "snapshots": [],
+                },
+            )
+
+            row["active"] = True
+
+            event_id = str(
+                event.get("event_id") or event.get("id") or ""
+            )
+
+            if event_id:
+                row["event_id"] = event_id
+
+            t_slot = _resolve_slot(row, seq)
+
+            row["last_dk"] = max(
+                row["last_dk"],
+                t_slot
+            )
+
+            row["last_poll"] = seq
+
+            slot = row["dk"].setdefault(
+                str(t_slot),
+                {"ts": now_hhmm}
+            )
+
+            slot.setdefault("ts", now_hhmm)
+
+            score = _extract_live_score(event)
+
+            if score:
+
+                if (
+                    row.get("last_score")
+                    and row["last_score"] != score
+                ):
+                    goal_events += 1
+
+                row["last_score"] = score
+                slot["SK"] = score
+
+            elif row.get("last_score"):
+                slot.setdefault("SK", row["last_score"])
+
+            # Gerçek dakika yalnızca WebSocket kaydından alınır.
+            ws_data = (
+                WS_MINUTES.get(event_id)
+                if event_id else None
+            )
+
+            minute = (
+                ws_data.get("minute")
+                if isinstance(ws_data, dict)
+                else None
+            )
+
+            if minute is not None:
+                row["minute"] = minute
+                slot["MIN"] = f"{minute}'"
+
+            parsed = extract_iddaa_markets(event)
+
+            for market, value in parsed.items():
+                slot[market] = value
+
+            row["snapshots"].append({
+                "slot": f"T{t_slot}",
+                "ts": now_hms,
+                "score": row.get("last_score", ""),
+                "minute": row.get("minute"),
+                "odds": dict(parsed),
+            })
+
+            if len(row["snapshots"]) > 240:
+                del row["snapshots"][:-240]
+
+            cnt += 1
+
+        ended_now = 0
+
+        for key, row in MATRIX.items():
+
+            if key not in seen_keys:
+
+                if row.get("active"):
+                    ended_now += 1
+
+                row["active"] = False
+
+        save_json_locked()
+
+        backup_note = (
+            f" · Yedek: {os.path.basename(LAST_BACKUP_FILE)}"
+            if LAST_BACKUP_FILE else ""
+        )
+
+        goal_note = (
+            f" · Gol değişimi: {goal_events}"
+            if goal_events else ""
+        )
+
+        ws_count = len(WS_MINUTES)
+
+        LAST_LOG = (
+            f"{datetime.now().strftime('%H:%M:%S')} "
+            f"[{source_label}] · T:{seq} · "
+            f"{cnt} canlı maç · Yeni biten: {ended_now}"
+            f"{goal_note} · WS dakika kaydı: {ws_count} · "
+            f"JSON: {JSON_PATH}{backup_note}"
+        )
+
+
+# =========================================================
+# VERİ ÇEKME / MOCK
+# =========================================================
+
+def fetch_once(mode, url):
+    global MOCK_DK
+
+    if mode == "mock":
+
+        dk = MOCK_DK
+        MOCK_DK += 1
+
+        fmt = lambda value: f"{value:.2f}".replace(".", ",")
+
+        score = (
+            "0-0" if dk == 1
+            else ("1-0" if dk == 2 else "1-1")
+        )
+
+        minute = dk * 5
+
+        base_rows = [
+            (
+                "2026-12-19", "17:00",
+                "İtalya · Serie A",
+                "Sassuolo", "Parma", 3.25
+            ),
+            (
+                "2026-12-19", "17:00",
+                "İtalya · Serie B",
+                "Benevento", "Pisa", 1.28
+            ),
+            (
+                "2026-12-19", "17:00",
+                "İtalya · Serie B",
+                "Carrarese", "Avellino", 1.18
+            ),
+        ]
+
+        if dk % 3 == 0:
+            base_rows = base_rows[:2]
+
+        events = [
+            {
+                "date": date,
+                "time": time_s,
+                "league": league,
+                "home": home,
+                "away": away,
+                "sc": {"score": score},
+                "minute": minute,
+                "markets": {
+                    "MS1": fmt(base),
+                    "MSX": fmt(3.35),
+                    "MS2": fmt(4.1),
+                    "KGV": fmt(1.72),
+                    "KGY": fmt(2.02),
+                    "2,5A": fmt(1.88),
+                    "2,5Ü": fmt(1.88),
+                },
+            }
+            for date, time_s, league, home, away, base in base_rows
+        ]
+
+        ingest(events, source_label="mock")
+
+    elif mode == "url" and url:
+
+        events = fetch_iddaa_live(url)
+        ingest(events, source_label="url")
+
+    else:
+
+        events = fetch_iddaa_live()
+        ingest(events, source_label="iddaa")
+
+
+def poll_loop(mode, url, interval):
+    global LAST_LOG
+
+    while not POLL_STOP.is_set():
+
+        try:
+            fetch_once(mode, url)
+
+        except Exception as exc:
+
+            with LOCK:
+                LAST_LOG = (
+                    f"{datetime.now().strftime('%H:%M:%S')} "
+                    f"· Hata: {exc}"
+                )
+
+        POLL_STOP.wait(interval)
+
+
+# =========================================================
+# XLSX DIŞA AKTARIM
+# =========================================================
+
+def export_json_to_xlsx(
+    json_path=JSON_PATH,
+    xlsx_path=XLSX_PATH
+):
+    if not HAS_XLSX:
+        raise RuntimeError("openpyxl kurulu değil.")
+
+    with open(json_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    rows = data.get("rows") or []
+
+    cols = [
+        col for col in (data.get("dk_cols") or DK_COLS)
+        if col not in ("İY1", "İYX", "İY2")
+    ]
+
+    max_t = 1
+
+    for row in rows:
+
+        for key in (row.get("dk") or {}):
+
+            if int(key) > max_t:
+                max_t = int(key)
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Canli_DK"
+
+    ws.merge_cells(
+        start_row=1,
+        start_column=1,
+        end_row=1,
+        end_column=6
+    )
+
+    ws.cell(
+        1, 1, "Maç Bilgisi"
+    ).alignment = Alignment(horizontal="center")
+
+    headers = [
+        "Tarih", "Saat", "Lig",
+        "Ev", "Dep", "Son_Skor"
+    ]
+
+    for idx, header in enumerate(headers, 1):
+        cell = ws.cell(2, idx, header)
+        cell.font = Font(bold=True)
+
+    col = 7
+
+    group_fill = PatternFill(
+        "solid",
+        fgColor="D9E1F2"
+    )
+
+    for t in range(1, max_t + 1):
+
+        ws.merge_cells(
+            start_row=1,
+            start_column=col,
+            end_row=1,
+            end_column=col + len(cols) - 1
+        )
+
+        cell = ws.cell(1, col, f"T{t}")
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal="center")
+        cell.fill = group_fill
+
+        for market in cols:
+            ws.cell(2, col, market).font = Font(bold=True)
+            col += 1
+
+    row_idx = 3
+
+    for row in rows:
+
+        values = [
+            row.get("date"),
+            row.get("time"),
+            row.get("league"),
+            row.get("home"),
+            row.get("away"),
+            row.get("last_score", ""),
+        ]
+
+        for idx, value in enumerate(values, 1):
+            ws.cell(row_idx, idx, value)
+
+        col = 7
+        dk_map = row.get("dk") or {}
+
+        for t in range(1, max_t + 1):
+
+            slot = dk_map.get(str(t), {})
+
+            for market in cols:
+
+                raw = slot.get(market, "")
+
+                if raw:
+
+                    if market in ("SK", "MIN"):
+                        ws.cell(
+                            row_idx,
+                            col,
+                            str(raw)
+                        )
+
+                    else:
+                        try:
+                            cell = ws.cell(
+                                row_idx,
+                                col,
+                                float(str(raw).replace(",", "."))
+                            )
+
+                            cell.number_format = "0.00"
+
+                        except (ValueError, TypeError):
+                            ws.cell(row_idx, col, str(raw))
+
+                col += 1
+
+        row_idx += 1
+
+    ws.freeze_panes = "G3"
+    ws.auto_filter.ref = ws.dimensions
+
+    widths = {
+        "A": 13,
+        "B": 10,
+        "C": 27,
+        "D": 24,
+        "E": 24,
+        "F": 12,
+    }
+
+    for column, width in widths.items():
+        ws.column_dimensions[column].width = width
+
+    wb.save(xlsx_path)
+
+    print(
+        f"Tamam: {len(rows)} maç, T1..T{max_t} -> {xlsx_path}"
+    )
+
+    return xlsx_path
+
+
+# =========================================================
+# HTTP API
+# =========================================================
+
+def state_payload_locked():
+
+    running = bool(
+        POLL_THREAD
+        and POLL_THREAD.is_alive()
+        and not POLL_STOP.is_set()
+    )
+
+    ws_running = bool(
+        WS_THREAD
+        and WS_THREAD.is_alive()
+        and not WS_STOP.is_set()
+    )
+
+    return json.dumps(
+        {
+            "rows": list(MATRIX.values()),
+            "log": LAST_LOG,
+            "running": running,
+            "ws_running": ws_running,
+            "ws_minutes": len(WS_MINUTES),
+        },
+        ensure_ascii=False,
+    )
+
+
+class Handler(BaseHTTPRequestHandler):
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, code, content_type, body):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+
+        path = urlparse(self.path).path
+
+        if path == "/":
+
+            self._send(
+                200,
+                "text/html; charset=utf-8",
+                HTML_PAGE.encode("utf-8")
+            )
+
+        elif path == "/api/state":
+
+            with LOCK:
+                payload = state_payload_locked()
+
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                payload.encode("utf-8")
+            )
+
+        elif path == "/debug":
+
+            if not os.path.exists(DEBUG_PATH):
+                self._send(
+                    404,
+                    "text/plain; charset=utf-8",
+                    b"Debug dosyasi henuz olusturulmadi."
+                )
+                return
+
+            with open(DEBUG_PATH, "rb") as f:
+                self._send(
+                    200,
+                    "application/json; charset=utf-8",
+                    f.read()
+                )
+
+        elif path == "/download":
+
+            if not os.path.exists(JSON_PATH):
+                self._send(
+                    404,
+                    "text/plain; charset=utf-8",
+                    b"JSON henuz olusturulmadi."
+                )
+                return
+
+            with open(JSON_PATH, "rb") as f:
+                data = f.read()
+
+            self.send_response(200)
+
+            self.send_header(
+                "Content-Type",
+                "application/json; charset=utf-8"
+            )
+
+            self.send_header(
+                "Content-Disposition",
+                'attachment; filename="exor-dk-matris.json"'
+            )
+
+            self.send_header(
+                "Content-Length",
+                str(len(data))
+            )
+
+            self.end_headers()
+            self.wfile.write(data)
+
+        elif path == "/download-xlsx":
+
+            if not os.path.exists(XLSX_PATH):
+                try:
+                    export_json_to_xlsx()
+                except Exception as exc:
+                    self._send(
+                        500,
+                        "text/plain; charset=utf-8",
+                        str(exc).encode("utf-8")
+                    )
+                    return
+
+            with open(XLSX_PATH, "rb") as f:
+                data = f.read()
+
+            self.send_response(200)
+
+            self.send_header(
+                "Content-Type",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+
+            self.send_header(
+                "Content-Disposition",
+                'attachment; filename="exor-dk-matris.xlsx"'
+            )
+
+            self.send_header(
+                "Content-Length",
+                str(len(data))
+            )
+
+            self.end_headers()
+            self.wfile.write(data)
+
+        else:
+
+            self._send(
+                404,
+                "text/plain; charset=utf-8",
+                b"Not found"
+            )
+
+    def do_POST(self):
+
+        global POLL_THREAD
+        global MOCK_DK
+        global POLL_COUNT
+        global LAST_LOG
+
+        length = int(
+            self.headers.get("Content-Length") or 0
+        )
+
+        raw_body = (
+            self.rfile.read(length).decode("utf-8")
+            if length else "{}"
+        )
+
+        try:
+            body = json.loads(raw_body or "{}")
+        except json.JSONDecodeError:
+            body = {}
+
+        path = urlparse(self.path).path
+
+        mode = body.get("mode", "iddaa")
+        url = (body.get("url") or "").strip()
+
+        try:
+            interval = max(
+                5,
+                min(300, int(body.get("interval") or 50))
+            )
+        except (ValueError, TypeError):
+            interval = 50
+
+        if path == "/api/start":
+
+            POLL_STOP.clear()
+            start_ws_capture()
+
+            with LOCK:
+
+                if not (
+                    POLL_THREAD
+                    and POLL_THREAD.is_alive()
+                ):
+
+                    POLL_THREAD = threading.Thread(
+                        target=poll_loop,
+                        args=(mode, url, interval),
+                        daemon=True
+                    )
+
+                    POLL_THREAD.start()
+
+                LAST_LOG = (
+                    "Veri toplama başlatıldı. "
+                    "WebSocket dakika dinleyicisi aktif."
+                )
+
+        elif path == "/api/stop":
+
+            POLL_STOP.set()
+
+            with LOCK:
+                LAST_LOG = "Veri toplama durduruldu."
+
+        elif path == "/api/once":
+
+            start_ws_capture()
+
+            try:
+                fetch_once(mode, url)
+
+            except Exception as exc:
+
+                with LOCK:
+                    LAST_LOG = (
+                        f"{datetime.now().strftime('%H:%M:%S')} "
+                        f"· Hata: {exc}"
+                    )
+
+        elif path == "/api/clear":
+
+            with LOCK:
+
+                MATRIX.clear()
+                MOCK_DK = 1
+                POLL_COUNT = 0
+
+                save_json_locked()
+
+                LAST_LOG = "JSON matris sıfırlandı."
+
+        elif path == "/api/export":
+
+            try:
+
+                export_json_to_xlsx()
+
+                with LOCK:
+                    LAST_LOG = (
+                        f"Excel oluşturuldu: {XLSX_PATH}"
+                    )
+
+            except Exception as exc:
+
+                with LOCK:
+                    LAST_LOG = f"Excel hatası: {exc}"
+
+        else:
+
+            self._send(
+                404,
+                "application/json; charset=utf-8",
+                b'{"error":"Not found"}'
+            )
+            return
+
+        with LOCK:
+            payload = state_payload_locked()
+
+        self._send(
+            200,
+            "application/json; charset=utf-8",
+            payload.encode("utf-8")
+        )
+
+
+# =========================================================
+# BAŞLAT
+# =========================================================
+
+if __name__ == "__main__":
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--xlsx",
+        nargs="?",
+        const=XLSX_PATH,
+        help="Mevcut JSON'u XLSX dosyasına çevir"
+    )
+
+    parser.add_argument(
+        "--json",
+        dest="src_json",
+        default=JSON_PATH,
+        help="Kaynak JSON yolu"
+    )
+
+    args = parser.parse_args()
+
+    if args.xlsx:
+
+        export_json_to_xlsx(
+            args.src_json,
+            args.xlsx
+        )
+
+    else:
+
+        with LOCK:
+            load_existing_json_locked()
+            load_ws_state_locked()
+
+        print("=" * 60)
+        print("EXOR | CANORAN")
+        print(f"Arayüz: http://{HOST}:{PORT}")
+        print(f"Kayıt klasörü: {OUT_DIR}")
+        print(f"JSON: {JSON_PATH}")
+        print(f"Excel: {XLSX_PATH}")
+        print("=" * 60)
+
+        if not HAS_PLAYWRIGHT:
+            print(
+                "[UYARI] Playwright kurulu değil. "
+                "WS dakika yakalama çalışmaz."
+            )
+
+        if not HAS_XLSX:
+            print(
+                "[UYARI] OpenPyXL kurulu değil. "
+                "Excel dışa aktarımı çalışmaz."
+            )
+
+        start_ws_capture()
+
+        try:
+
+            server = ThreadingHTTPServer(
+                (HOST, PORT),
+                Handler
+            )
+
+            server.serve_forever()
+
+        except KeyboardInterrupt:
+
+            print("\nSunucu kapatılıyor...")
+
+            POLL_STOP.set()
+            WS_STOP.set()
+
+        finally:
+
+            try:
+                server.server_close()
+            except Exception:
+                pass
