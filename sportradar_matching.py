@@ -107,11 +107,9 @@ def _candidate(iddaa, sr):
             return None
         kickoff_points = 20 if kickoff_delta <= 5 else 15 if kickoff_delta <= 15 else 8
     else:
-        # Some captured match_info responses omit the top-level _dt object.
-        # Do not discard an otherwise strongly corroborated live pair solely
-        # because kickoff metadata is absent. The stricter fallback gate below
-        # requires exact teams, competition/country evidence, matching score,
-        # and a close live-minute reading.
+        # Kickoff metadata is absent; require independent live evidence below.
+        kickoff_delta = None
+        kickoff_points = 0
 
     league_iddaa = _norm(iddaa["league"])
     league_sr = _norm(sr["tournament"])
@@ -212,7 +210,16 @@ def run_auto_matching(conn, captured_at=None, threshold=90, event_id=None):
     for sr in sr_rows:
         for iddaa in iddaa_rows:
             result = _candidate(iddaa, sr)
-            if result and result["score"] >= threshold:
+            if result:
+                # Missing kickoff is acceptable only through the strict
+                # corroboration gate in _candidate; its score threshold is 78.
+                required_threshold = (
+                    min(threshold, 78)
+                    if not result["evidence"]["kickoff_known"]
+                    else threshold
+                )
+                if result["score"] < required_threshold:
+                    continue
                 item = (str(sr["match_id"]), str(iddaa["event_id"]), result)
                 candidates.append(item)
                 by_iddaa.setdefault(item[1], []).append(item)
