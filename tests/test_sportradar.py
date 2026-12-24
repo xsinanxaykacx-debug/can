@@ -1,0 +1,179 @@
+"""Sportradar payload normalization and SQLite persistence tests."""
+import json
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import sportradar
+
+
+@pytest.fixture
+def conn(tmp_path):
+    import sqlite3
+    connection = sqlite3.connect(str(tmp_path / "sportradar.db"))
+    connection.row_factory = sqlite3.Row
+    sportradar.init_schema(connection)
+    yield connection
+    connection.close()
+
+
+def match_info(score_home=0):
+    return {
+        "data": {
+            "_doc": "match_info",
+            "match": {
+                "_id": 77872558,
+                "matchstatus": "live",
+                "p": "2",
+                "result": {"home": score_home, "away": 0},
+                "timeinfo": {"played": "3069", "running": True},
+                "home": {"_id": 1184083, "name": "Karbalaa"},
+                "away": {"_id": 1441765, "name": "Diyala FC"},
+            },
+            "country": {"name": "Irak"},
+            "tournament": {"name": "Stars League"},
+            "season": {"name": "Stars League 26/27"},
+            "coverage": {"hasstats": True, "liveodds": True, "scoutconnected": True},
+        }
+    }
+
+
+def stats_payload(home_attacks=76):
+    return {
+        "data": {
+            "index": ["goalattempts", 125, 126, 1029, 1126],
+            "types": {"125": "İsabetli Şut", "1029": "Tehlikeli atak"},
+            "values": {
+                "home": {"goalattempts": 7, "1029": home_attacks, "attackperiod": "71/5"},
+                "away": {"goalattempts": 4, "1029": 34, "attackperiod": "59/8"},
+            },
+        }
+    }
+
+
+def timeline_payload(disabled=False, seconds=2906):
+    return {
+        "data": {
+            "match": {"_id": 77872558},
+            "events": [
+                {
+                    "_id": "event-1",
+                    "type": "matchsituation",
+                    "name": "safe",
+                    "time": 49,
+                    "seconds": seconds,
+                    "team": "home",
+                    "disabled": disabled,
+                    "updated_uts": "2026-12-24T16:00:00Z",
+                    "X": 32,
+                    "Y": 25,
+                },
+                {"name": "malformed event without provider id", "time": 49},
+                None,
+            ],
+        }
+    }
+
+
+def test_normalize_match_info_preserves_provider_identity_and_coverage():
+    result = sportradar.normalize_match_info(match_info())
+    assert result["match_id"] == "77872558"
+    assert result["home_team_id"] == "1184083"
+    assert result["away_team"] == "Diyala FC"
+    assert result["match_status"] == "live"
+    assert result["period"] == "2"
+    assert result["played_seconds"] == 3069
+    assert result["coverage"]["hasstats"] is True
+
+
+def test_normalize_match_info_rejects_missing_match_id():
+    with pytest.raises(ValueError, match="maç kimliği"):
+        sportradar.normalize_match_info({"data": {"match": {"matchstatus": "live"}}})
+
+
+def test_stats_keep_period_strings_without_interpretation():
+    result = sportradar.normalize_stats(stats_payload())
+    assert result["values"]["home"]["attackperiod"] == "71/5"
+    assert result["types"]["1029"] == "Tehlikeli atak"
+
+
+def test_store_stats_deduplicates_unchanged_and_keeps_changed_values(conn):
+    assert sportradar.store_stats(conn, "77872558", stats_payload(), "t1", 49, "2") is True
+    assert sportradar.store_stats(conn, "77872558", stats_payload(), "t2", 49, "2") is False
+    assert sportradar.store_stats(
+        conn, "77872558", stats_payload(home_attacks=57), "t3", 50, "2"
+    ) is True
+    rows = conn.execute(
+        "SELECT captured_at, payload_json FROM sportradar_stats_snapshots ORDER BY id"
+    ).fetchall()
+    assert [row["captured_at"] for row in rows] == ["t1", "t3"]
+    assert json.loads(rows[1]["payload_json"])["values"]["home"]["1029"] == 57
+
+
+def test_timeline_events_are_deduplicated_and_disabled_updates_are_saved(conn):
+    assert sportradar.store_timeline(conn, timeline_payload(), "t1") == 1
+    assert sportradar.store_timeline(conn, timeline_payload(), "t2") == 0
+    assert sportradar.store_timeline(
+        conn, timeline_payload(disabled=True, seconds=2910), "t3"
+    ) == 1
+    row = conn.execute(
+        "SELECT event_time, event_seconds, disabled, first_seen_at, last_seen_at "
+        "FROM sportradar_events WHERE match_id='77872558' AND event_id='event-1'"
+    ).fetchone()
+    assert row["event_time"] == 49
+    assert row["event_seconds"] == 2910
+    assert row["disabled"] == 1
+    assert row["first_seen_at"] == "t1"
+    assert row["last_seen_at"] == "t3"
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_events").fetchone()[0] == 1
+
+
+def test_persist_bundle_checks_match_ids_before_writing(conn):
+    wrong_timeline = timeline_payload()
+    wrong_timeline["data"]["match"]["_id"] = 999
+    with pytest.raises(ValueError, match="maç kimlikleri farklı"):
+        sportradar.persist_bundle(
+            conn, match_info(), stats_payload(), wrong_timeline, "t1"
+        )
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_matches").fetchone()[0] == 0
+
+
+def test_persist_bundle_writes_match_stats_and_events(conn):
+    result = sportradar.persist_bundle(
+        conn, match_info(), stats_payload(), timeline_payload(), "t1"
+    )
+    assert result == {
+        "match_id": "77872558",
+        "stats_saved": True,
+        "events_changed": 1,
+    }
+    saved = conn.execute(
+        "SELECT home_team, away_team, home_score, coverage_json "
+        "FROM sportradar_matches WHERE match_id='77872558'"
+    ).fetchone()
+    assert saved["home_team"] == "Karbalaa"
+    assert saved["away_team"] == "Diyala FC"
+    assert saved["home_score"] == 0
+    assert json.loads(saved["coverage_json"])["liveodds"] is True
+
+
+def test_db_init_installs_sportradar_schema(tmp_path):
+    import db
+    db.close_all()
+    connection = db.init_db(str(tmp_path / "integrated.db"))
+    try:
+        names = {
+            row["name"] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        assert "sportradar_matches" in names
+        assert "sportradar_stats_snapshots" in names
+        assert "sportradar_events" in names
+    finally:
+        db.close_all()
