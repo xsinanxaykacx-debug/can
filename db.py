@@ -469,7 +469,7 @@ def get_match_minute_slot(conn, match_key, minute_key):
 
 def find_similar_live_matches(conn, match_key, minute_key, target_odds,
                               tolerance=0.05, limit=100, market_keys=None,
-                              min_minute=None, max_minute=None):
+                              min_minute=None, max_minute=None, target_score=None):
     """Kullanıcının belirlediği dakika aralığındaki benzer tamamlanmış maçları bul."""
     import math
 
@@ -482,6 +482,9 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
 
     minute_key = str(minute_key or "").strip()
     target_minute = _minute_number(minute_key)
+    target_score_pair = _parse_score_pair(target_score)
+    if target_score_pair is None:
+        raise ValueError("Canlı maçın geçerli anlık skoru gerekli")
     if target_minute is None:
         raise ValueError("Geçerli karşılaştırma dakikası gerekli")
     try:
@@ -544,6 +547,10 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         minute_score = _parse_score_pair(row["sk"])
         final_score = _parse_score_pair(row["last_score"])
         if minute_score is None or final_score is None:
+            continue
+        # Canlı maçın skoru, geçmiş adayın eşleşen dakikasındaki skorla
+        # birebir aynı olmalı. Bu koşul tam dakika ve aralık aramasında ortaktır.
+        if minute_score != target_score_pair:
             continue
         try:
             historical = json.loads(row["odds_json"] or "{}")
