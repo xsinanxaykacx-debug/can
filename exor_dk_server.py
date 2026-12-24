@@ -3106,49 +3106,33 @@ def _fresh_ws_minute(event_id, now=None):
 
 
 def _minute_diagnostics_locked(now=None):
-    """Build per-active-match minute-source diagnostics for the state API."""
+    """Build minute diagnostics for the single authoritative match feed."""
     diagnostics = []
     for row in MATRIX.values():
         if not row.get("active"):
             continue
 
         event_id = str(row.get("event_id") or "")
-        ws = _ws_minute_diagnostic(event_id, now=now)
         minute = _normalize_minute(row.get("minute"))
         source = row.get("minute_source")
 
-        if source not in ("websocket", "rest", "carried", "none"):
-            if ws["ws_fresh"]:
-                source = "websocket"
-            elif minute is not None:
-                source = "carried"
-            else:
-                source = "none"
+        # Legacy WebSocket cache is deliberately ignored by the live pipeline.
+        if source not in ("rest", "carried", "none"):
+            source = "carried" if minute is not None else "none"
 
-        if ws["ws_fresh"]:
-            status = "ws_fresh"
-        elif source == "rest":
-            status = "rest"
-        elif minute is not None:
-            status = "carried"
-        elif ws["ws_reason"] == "stale":
-            status = "ws_stale"
-        elif ws["ws_reason"] in ("invalid_timestamp", "future_timestamp", "invalid_minute"):
-            status = "ws_invalid"
-        elif ws["ws_reason"] == "event_id_missing":
-            status = "event_id_missing"
-        elif ws["ws_reason"] == "no_ws_record":
-            status = "no_ws_record"
-        else:
-            status = "minute_missing"
-
+        status = "rest" if source == "rest" else (
+            "carried" if minute is not None else "minute_missing"
+        )
         diagnostics.append({
             "event_id": event_id,
             "match": f"{row.get('home') or ''} - {row.get('away') or ''}",
             "minute": minute,
             "minute_source": source,
             "minute_status": status,
-            **ws,
+            "ws_minute": None,
+            "ws_age_seconds": None,
+            "ws_fresh": False,
+            "ws_reason": "disabled_single_feed",
         })
 
     return diagnostics
