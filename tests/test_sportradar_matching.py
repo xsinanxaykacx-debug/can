@@ -160,3 +160,66 @@ def test_iddaa_upsert_triggers_match_after_sportradar_info_arrives(tmp_path):
         assert link["iddaa_event_id"] == "3478537"
     finally:
         db.close_all()
+
+
+
+def test_real_live_pair_links_when_sportradar_omits_top_level_dt():
+    """Regression for the observed Karbalaa-Diyala record with _dt=null."""
+    conn = setup_conn()
+    metadata = {
+        "_dt": None,
+        "match": {
+            "teams": {
+                "home": {"countrycode": "IRQ"},
+                "away": {"countrycode": "IRQ"},
+            }
+        },
+    }
+    conn.execute(
+        "INSERT INTO matches VALUES(?,?,?,?,?,?,?,?,?)",
+        ("3478537", "2026-12-24", "18:30", "IQ · Irak Ligi",
+         "Karbalaa", "Diyala FC", "0-1", "82", 1),
+    )
+    conn.execute(
+        "INSERT INTO sportradar_matches VALUES(?,?,?,?,?,?,?,?,?)",
+        ("77872558", "Karbalaa", "Diyala FC", "Stars League",
+         "live", 0, 1, 4793, json.dumps(metadata)),
+    )
+
+    # captured_at is optional for a direct/manual matcher invocation.
+    result = sportradar_matching.run_auto_matching(conn)
+
+    assert result == {"created": 1, "candidates": 1, "ambiguous": 0}
+    row = conn.execute("SELECT * FROM sportradar_match_links").fetchone()
+    assert row["iddaa_event_id"] == "3478537"
+    assert row["sportradar_match_id"] == "77872558"
+    evidence = json.loads(row["evidence_json"])
+    assert evidence["kickoff_known"] is False
+    assert evidence["score_match"] is True
+    assert evidence["minute_delta"] == 3
+    conn.close()
+
+
+def test_missing_kickoff_does_not_link_without_independent_live_evidence():
+    conn = setup_conn()
+    metadata = {
+        "_dt": None,
+        "match": {"teams": {
+            "home": {"countrycode": "IRQ"},
+            "away": {"countrycode": "IRQ"},
+        }},
+    }
+    conn.execute(
+        "INSERT INTO matches VALUES(?,?,?,?,?,?,?,?,?)",
+        ("e1", "2026-12-24", "18:30", "IQ · Irak Ligi",
+         "Karbalaa", "Diyala FC", "0-0", "82", 1),
+    )
+    conn.execute(
+        "INSERT INTO sportradar_matches VALUES(?,?,?,?,?,?,?,?,?)",
+        ("s1", "Karbalaa", "Diyala FC", "Stars League",
+         "live", 0, 1, 4793, json.dumps(metadata)),
+    )
+    result = sportradar_matching.run_auto_matching(conn)
+    assert result["created"] == 0
+    assert result["candidates"] == 0
+    conn.close()
