@@ -801,6 +801,8 @@ def test_bot_ex_auto_analysis_runs_all_markets_tolerances_and_minute_ranges():
     assert "Math.min(130,targetMinute+5)" in source
     assert "markets:BOTEX_AUTO_MARKETS.join('|')" in source
     assert "for(const mode of ['exact','range'])" in source
+    assert 'match(/^(\\\\d+)(?:\\\\+(\\\\d+))?$/.test' not in source
+    assert 'tolerance=tolerance_raw, limit=500, market_keys=market_keys,' in source
     assert "fetch('/api/similar-matches?'+params.toString())" in source
 
 
