@@ -3320,6 +3320,54 @@ def extract_iddaa_markets(raw):
             else []
         )
 
+        # SignalR currentOdds uses a different schema from the REST feed:
+        # market key "k", outcome label "na", and price "o".
+        # These keys were verified against captured live currentOdds frames.
+        ws_market_key = str(mkt.get("k") or "").strip()
+        if ws_market_key in ("4_1", "4_131", "4_14"):
+            for outcome in outcomes:
+                if not isinstance(outcome, dict):
+                    continue
+                odd = fmt_odd(
+                    outcome.get("o")
+                    if outcome.get("o") is not None
+                    else outcome.get("odd")
+                )
+                if not odd:
+                    continue
+                name = re.sub(
+                    r"\\s+",
+                    "",
+                    str(
+                        outcome.get("na")
+                        if outcome.get("na") is not None
+                        else outcome.get("n") or ""
+                    ).strip().lower()
+                )
+
+                if ws_market_key == "4_1" and not sov_raw:
+                    if name == "1":
+                        out.setdefault("MS1", odd)
+                    elif name in ("0", "x"):
+                        out.setdefault("MSX", odd)
+                    elif name == "2":
+                        out.setdefault("MS2", odd)
+
+                elif ws_market_key == "4_131" and not sov_raw:
+                    if name in ("var", "kgvar", "evet"):
+                        out.setdefault("KGV", odd)
+                    elif name in ("yok", "kgyok", "hayır", "hayir"):
+                        out.setdefault("KGY", odd)
+
+                elif ws_market_key == "4_14":
+                    ws_line = sov.replace(".", ",")
+                    if ws_line not in ("0,5", "1,5", "2,5", "3,5"):
+                        continue
+                    if name in ("alt", "a"):
+                        out.setdefault(f"{ws_line}A", odd)
+                    elif name in ("üst", "ust", "ü", "u"):
+                        out.setdefault(f"{ws_line}Ü", odd)
+
         if st == 4 and not sov_raw:
 
             for outcome in outcomes:
