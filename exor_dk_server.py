@@ -4806,6 +4806,14 @@ if __name__ == "__main__":
                 try:
                     conn = dbmod.init_db(DB_PATH)
                     migrated, count = dbmod.migrate_from_json(conn, JSON_PATH)
+                    recovered_finished = dbmod.mark_finished_event_ids(
+                        conn, FINISHED_EVENT_IDS
+                    )
+                    if recovered_finished:
+                        print(
+                            f"[DB] WebSocket terminal kayıtlarından tamamlandı durumu geri yüklendi: "
+                            f"{recovered_finished} maç"
+                        )
                     if migrated:
                         print(
                             f"[DB] JSON'dan SQLite'a migration tamamlandı: "
