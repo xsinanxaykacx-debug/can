@@ -799,6 +799,7 @@ def test_bot_ex_auto_analysis_runs_all_markets_tolerances_and_minute_ranges():
     assert "BOTEX_AUTO_TOLERANCES=[0.01,0.03,0.05,0.10,0.20]" in source
     assert "Math.max(1,targetMinute-5)" in source
     assert "Math.min(130,targetMinute+5)" in source
+    assert "minuteSelect.options[minuteSelect.options.length-1].value" in source
     assert "markets:BOTEX_AUTO_MARKETS.join('|')" in source
     assert "for(const mode of ['exact','range'])" in source
     assert 'match(/^(\\\\d+)(?:\\\\+(\\\\d+))?$/.test' not in source
