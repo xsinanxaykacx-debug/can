@@ -17,6 +17,28 @@ import exor_dk_server as srv  # noqa: E402
 
 
 # =========================================================
+# _contains_current_odds
+# =========================================================
+
+def test_contains_current_odds_detects_signalr_target():
+    frame = {
+        "target": "currentOdds",
+        "arguments": [{"eid": "123", "m": []}],
+    }
+    assert srv._contains_current_odds(frame) is True
+
+
+def test_contains_current_odds_detects_nested_frame():
+    frame = [{"type": "message", "data": {"event": "currentOdds"}}]
+    assert srv._contains_current_odds(frame) is True
+
+
+def test_contains_current_odds_rejects_other_frames():
+    assert srv._contains_current_odds({"target": "currentScore"}) is False
+    assert srv._contains_current_odds({"target": "heartbeat"}) is False
+
+
+# =========================================================
 # _normalize_minute
 # =========================================================
 
