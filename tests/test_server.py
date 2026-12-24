@@ -1053,3 +1053,37 @@ def test_clear_endpoint_never_deletes_sqlite_archive():
     assert "DELETE FROM minute_slots" not in clear_handler
     assert "DELETE FROM odds_snapshots" not in clear_handler
     assert "SQLite maç, dakika ve oran arşivi korundu" in clear_handler
+
+
+def test_fetch_iddaa_live_uses_one_match_feed_and_keeps_sportradar_id(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_http_json(url, timeout=15):
+        calls.append(url)
+        if url.endswith("/sportsbook/competitions"):
+            return {"data": [{"i": 9, "n": "Stars League", "cid": "IQ"}]}
+        if "sportsbook/events" in url:
+            return {"data": {"events": [{
+                "sid": 1, "s": 1, "i": 3478537, "bri": 77872558,
+                "ci": 9, "d": 1798126200,
+                "hn": "Karbalaa", "an": "Diyala FC",
+                "sc": {"home": 0, "away": 1},
+                "min": 71,
+                "m": [{"st": 1, "sov": "", "o": [{"n": "1", "o": 2.5}]}],
+            }]}}
+        raise AssertionError("Beklenmeyen ikinci maç/veri endpoint'i: " + url)
+
+    monkeypatch.setattr(srv, "http_json", fake_http_json)
+    monkeypatch.setattr(srv, "DEBUG_PATH", str(tmp_path / "debug.json"))
+
+    events = srv.fetch_iddaa_live()
+
+    event_urls = [url for url in calls if "/sportsbook/events" in url]
+    assert event_urls == [
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0"
+    ]
+    assert len(events) == 1
+    assert events[0]["event_id"] == "3478537"
+    assert events[0]["sportradar_match_id"] == "77872558"
+    assert events[0]["home"] == "Karbalaa"
+    assert events[0]["away"] == "Diyala FC"
