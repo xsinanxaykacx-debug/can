@@ -95,11 +95,11 @@ def test_ingest_diagnostics_identify_rest_fallback_when_ws_is_stale(
     assert row["minute"] == "65"
     assert row["minute_source"] == "rest"
     assert diagnostic["minute_status"] == "rest"
-    assert diagnostic["ws_reason"] == "stale"
-    assert diagnostic["ws_minute"] == "72"
+    assert diagnostic["ws_reason"] == "disabled_single_feed"
+    assert diagnostic["ws_minute"] is None
 
 
-def test_ingest_diagnostics_identify_fresh_ws_priority(monkeypatch, tmp_path):
+def test_ingest_diagnostics_ignore_legacy_ws_cache(monkeypatch, tmp_path):
     _isolated_state(monkeypatch, tmp_path)
     now = datetime.now()
     srv.WS_MINUTES["diag-101"] = {
@@ -112,10 +112,11 @@ def test_ingest_diagnostics_identify_fresh_ws_priority(monkeypatch, tmp_path):
     row = next(iter(srv.MATRIX.values()))
     diagnostic = srv._minute_diagnostics_locked()[0]
 
-    assert row["minute"] == "72"
-    assert row["minute_source"] == "websocket"
-    assert diagnostic["minute_status"] == "ws_fresh"
-    assert diagnostic["ws_minute"] == "72"
+    assert row["minute"] == "65"
+    assert row["minute_source"] == "rest"
+    assert diagnostic["minute_status"] == "rest"
+    assert diagnostic["ws_reason"] == "disabled_single_feed"
+    assert diagnostic["ws_minute"] is None
 
 
 def test_ingest_diagnostics_distinguish_missing_minute_and_carried_minute(
@@ -134,7 +135,7 @@ def test_ingest_diagnostics_distinguish_missing_minute_and_carried_minute(
     assert row["minute"] == "65"
     assert row["minute_source"] == "carried"
     assert diagnostic["minute_status"] == "carried"
-    assert diagnostic["ws_reason"] == "no_ws_record"
+    assert diagnostic["ws_reason"] == "disabled_single_feed"
 
     srv.MATRIX.clear()
     srv.ingest([_event(minute=None, event_id="diag-102")], source_label="url")
@@ -142,7 +143,7 @@ def test_ingest_diagnostics_distinguish_missing_minute_and_carried_minute(
 
     assert diagnostic["minute"] is None
     assert diagnostic["minute_source"] == "none"
-    assert diagnostic["minute_status"] == "no_ws_record"
+    assert diagnostic["minute_status"] == "minute_missing"
 
 
 def test_websocket_frame_updates_row_minute_source_and_state_payload(
