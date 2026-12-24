@@ -1164,12 +1164,20 @@ function renderSimilarPanel(){
   const targetMovementBlock='<div class="similar-note"><b>Seçilen maç · Son 5 dakikalık oran hareketi</b><br>'+
    movementLabel(targetMovement,result.selected_markets)+
    '<br><small>Hesaplama yalnızca arşivde bulunan gerçek dakika kayıtları arasından yapılır; eksik dakikalar tamamlanmaz.</small></div>';
+  const similarityLabel=item=>{
+   const movementScore=item.movement_similarity_score;
+   const movementText=movementScore===null||movementScore===undefined
+    ?'Hareket puanı yok ('+esc(item.movement_compared_markets||0)+'/'+esc(item.target_markets)+')'
+    :'Hareket %'+esc(movementScore)+' ('+esc(item.movement_compared_markets||0)+'/'+esc(item.target_markets)+' market)';
+   return '<b>%'+esc(item.similarity_score??'—')+'</b><br><small>Oran %'+esc(item.odds_similarity_score??'—')+' · '+movementText+'</small>';
+  };
   const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
    '<td>'+esc(item.home)+' - '+esc(item.away)+'</td>'+
    (isRange?'<td>DK'+esc(item.matched_minute)+' ('+(item.minute_diff===0?'aynı dakika':esc(item.minute_diff)+' dk fark')+')</td>':'')+
    '<td>'+esc(item.minute_score)+'</td><td>'+esc(item.final_score)+'</td><td>'+esc(item.outcome)+'</td>'+
    '<td>'+(item.exact?'<span class="exact">Tam</span>':'<span class="approx">Yakın</span>')+'</td>'+
    '<td>'+esc(item.matched_markets)+'/'+esc(item.target_markets)+'</td>'+
+   '<td>'+similarityLabel(item)+'</td>'+
    '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td>'+
    '<td>'+movementLabel(item.odds_movement,result.selected_markets)+'</td></tr>').join('');
   const minuteInfo=isRange
@@ -1180,10 +1188,11 @@ function renderSimilarPanel(){
    targetMovementBlock+
    probabilityBlock+
    '<div class="similar-summary">'+stats+'</div>'+
+   '<div class="similar-note">Sıralama: dakika yakınlığı önce; ardından toplam benzerlik puanı. Toplam puan %70 mevcut oran benzerliği + %30 oran hareketi benzerliğidir. Hareket kaydı bulunmayan adaylar elenmez; puanları mevcut oran benzerliği üzerinden hesaplanır.</div>'+
    (result.message?'<div class="similar-note">'+esc(result.message)+'</div>':'')+
    '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th>'+
-   (isRange?'<th>Eşleşen DK</th>':'')+'<th>DK skoru</th><th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>İlk sonraki gol</th><th>5 dk oran hareketi</th></tr></thead>'+
-   '<tbody>'+(rows||'<tr><td colspan="'+(isRange?10:9)+'">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
+   (isRange?'<th>Eşleşen DK</th>':'')+'<th>DK skoru</th><th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>Benzerlik puanı</th><th>İlk sonraki gol</th><th>5 dk oran hareketi</th></tr></thead>'+
+   '<tbody>'+(rows||'<tr><td colspan="'+(isRange?11:10)+'">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
  };
  renderResult(output,data.exact,false);
  if(data.range)renderResult(rangeOutput,data.range,true);
