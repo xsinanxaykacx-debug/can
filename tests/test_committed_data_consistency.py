@@ -116,19 +116,19 @@ def test_json_export_round_trip_preserves_all_match_keys_and_minute_groups(tmp_p
     workbook = openpyxl.load_workbook(exported, read_only=False, data_only=True)
     try:
         sheet = workbook["Canli_DK"]
-        assert sheet.max_row - 2 == len(rows)
+        assert sheet.max_row - 3 == len(rows)
         assert sheet.max_column == 7 + len(srv.FIXED_MINUTE_KEYS) * (
             len([column for column in srv.DK_COLS if column != "MIN"])
         )
         exported_keys = {
             _key(values[0], values[1], values[3], values[4])
-            for values in sheet.iter_rows(min_row=3, max_col=7, values_only=True)
+            for values in sheet.iter_rows(min_row=4, max_col=7, values_only=True)
             if values[0] is not None
         }
         assert exported_keys == json_keys
 
         market_columns = [column for column in srv.DK_COLS if column != "MIN"]
-        for row_index, source_row in enumerate(rows, start=3):
+        for row_index, source_row in enumerate(rows, start=4):
             minute_map = source_row.get("dk") or {}
             for minute_index, minute_key in enumerate(srv.FIXED_MINUTE_KEYS):
                 slot = minute_map.get(minute_key) or {}
