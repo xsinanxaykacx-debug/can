@@ -1162,7 +1162,7 @@ async function runBotExAutoAnalysis(){
      ' · ±'+String(tolerance).replace('.',',');
     const params=new URLSearchParams({
      key:key,minute:minute,tolerance:String(tolerance),
-     markets:BOTEX_AUTO_MARKETS.join('|')
+     markets:BOTEX_AUTO_MARKETS.join('|'),limit:'0'
     });
     if(mode==='range'){
      params.set('min_dk',String(minMinute));
@@ -4409,6 +4409,15 @@ class Handler(BaseHTTPRequestHandler):
             ]
             min_minute_raw = (query.get("min_dk") or [""])[0].strip()
             max_minute_raw = (query.get("max_dk") or [""])[0].strip()
+            limit_raw = (query.get("limit") or ["500"])[0].strip()
+            try:
+                result_limit = int(limit_raw)
+            except (TypeError, ValueError, OverflowError):
+                result_limit = -1
+            if result_limit < 0 or result_limit > 500:
+                self._send(400, "application/json; charset=utf-8",
+                    json.dumps({"error": "limit 0 (tümü) veya 1–500 arasında olmalı."}, ensure_ascii=False).encode("utf-8"))
+                return
             if bool(min_minute_raw) != bool(max_minute_raw):
                 self._send(
                     400, "application/json; charset=utf-8",
@@ -4448,7 +4457,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 result = dbmod.find_similar_live_matches(
                     conn, match_key, minute_key, target_slot["odds"],
-                    tolerance=tolerance_raw, limit=500, market_keys=market_keys,
+                    tolerance=tolerance_raw, limit=result_limit, market_keys=market_keys,
                     min_minute=min_minute_raw or None,
                     max_minute=max_minute_raw or None,
                     target_score=target_slot["sk"],
