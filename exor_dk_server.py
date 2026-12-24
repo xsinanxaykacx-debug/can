@@ -1061,32 +1061,37 @@ async function runSimilarMatches(){
  const markets=Array.from(document.querySelectorAll('.similarMarket:checked')).map(el=>el.value);
  if(!key||!minute){output.textContent='Karşılaştırılabilir dakika kaydı bulunamadı.';return;}
  if(!markets.length){output.textContent='Karşılaştırma için en az bir market seç.';return;}
- if(minMinuteRaw===''||maxMinuteRaw===''){
-  rangeOutput.textContent='Aralık analizi için Min DK ve Max DK alanlarını elle doldur.';
-  return;
- }
- const minMinute=Number(minMinuteRaw),maxMinute=Number(maxMinuteRaw);
- if(!Number.isInteger(minMinute)||!Number.isInteger(maxMinute)||minMinute<1||maxMinute>130||minMinute>maxMinute){
-  rangeOutput.textContent='Geçersiz aralık. Min DK ve Max DK 1–130 arasında tam sayı olmalı; Min DK, Max DK değerini aşamaz.';
-  return;
+ const hasMin=minMinuteRaw!=='',hasMax=maxMinuteRaw!=='';
+ let rangeMessage='';
+ let rangeParams=null;
+ if(hasMin!==hasMax){
+  rangeMessage='Aralık analizi için Min DK ve Max DK alanlarının ikisini de doldur.';
+ }else if(hasMin&&hasMax){
+  const minMinute=Number(minMinuteRaw),maxMinute=Number(maxMinuteRaw);
+  if(!Number.isInteger(minMinute)||!Number.isInteger(maxMinute)||minMinute<1||maxMinute>130||minMinute>maxMinute){
+   rangeMessage='Geçersiz aralık. Min DK ve Max DK 1–130 arasında tam sayı olmalı; Min DK, Max DK değerini aşamaz.';
+  }else{
+   rangeParams={min_dk:String(minMinute),max_dk:String(maxMinute)};
+  }
+ }else{
+  rangeMessage='Dakika aralığı analizi için Min DK ve Max DK alanlarını elle doldur.';
  }
  DETAIL_SIMILAR=null;DETAIL_SIMILAR_ERROR='';DETAIL_SIMILAR_LOADING=true;DETAIL_SIMILAR_KEY=key;
  renderSimilarPanel();
  try{
   const base={key:key,minute:minute,tolerance:tolerance,markets:markets.join('|')};
   const exactParams=new URLSearchParams(base);
-  const rangeParams=new URLSearchParams({...base,min_dk:String(minMinute),max_dk:String(maxMinute)});
-  const [exactResponse,rangeResponse]=await Promise.all([
-   fetch('/api/similar-matches?'+exactParams.toString()),
-   fetch('/api/similar-matches?'+rangeParams.toString())
-  ]);
-  const [exactData,rangeData]=await Promise.all([
-   exactResponse.json().catch(()=>({})),rangeResponse.json().catch(()=>({}))
-  ]);
-  if(!exactResponse.ok)throw new Error(exactData.error||('Tam dakika HTTP '+exactResponse.status));
-  if(!rangeResponse.ok)throw new Error(rangeData.error||('Aralık analizi HTTP '+rangeResponse.status));
+  const requests=[fetch('/api/similar-matches?'+exactParams.toString())];
+  if(rangeParams){
+   const rangeQuery=new URLSearchParams({...base,...rangeParams});
+   requests.push(fetch('/api/similar-matches?'+rangeQuery.toString()));
+  }
+  const responses=await Promise.all(requests);
+  const payloads=await Promise.all(responses.map(response=>response.json().catch(()=>({}))));
+  if(!responses[0].ok)throw new Error(payloads[0].error||('Tam dakika HTTP '+responses[0].status));
+  if(rangeParams&&!responses[1].ok)throw new Error(payloads[1].error||('Aralık analizi HTTP '+responses[1].status));
   if(DETAIL_KEY!==key)return;
-  DETAIL_SIMILAR={exact:exactData,range:rangeData};
+  DETAIL_SIMILAR={exact:payloads[0],range:rangeParams?payloads[1]:null,rangeMessage:rangeMessage};
  }catch(error){
   if(DETAIL_KEY!==key)return;
   DETAIL_SIMILAR_ERROR=String(error);
@@ -1094,6 +1099,7 @@ async function runSimilarMatches(){
   if(DETAIL_KEY===key){DETAIL_SIMILAR_LOADING=false;renderSimilarPanel();}
  }
 }
+
 function renderSimilarPanel(){
  const output=document.querySelector('#similarOutput');
  const rangeOutput=document.querySelector('#similarRangeOutput');
@@ -1162,7 +1168,8 @@ function renderSimilarPanel(){
    '<tbody>'+(rows||'<tr><td colspan="'+(isRange?9:8)+'">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
  };
  renderResult(output,data.exact,false);
- renderResult(rangeOutput,data.range,true);
+ if(data.range)renderResult(rangeOutput,data.range,true);
+ else rangeOutput.textContent=data.rangeMessage||'Dakika aralığı girilmedi.';
 }
 
 function _minuteOrder(k){
