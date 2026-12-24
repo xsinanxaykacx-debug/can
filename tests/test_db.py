@@ -385,13 +385,14 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
     assert match["next_goal_minute"] == "70"
 
 
-def test_find_similar_live_matches_rejects_insufficient_markets_and_bad_tolerance(conn):
+def test_find_similar_live_matches_accepts_user_selected_market_count_and_bad_tolerance(conn):
     result = db.find_similar_live_matches(
         conn, "some-key", "65", {"MS1": "2,00", "MSX": "3,00"},
-        tolerance=0.05,
+        tolerance=0.05, market_keys=["MS1", "MSX"],
     )
     assert result["matches"] == []
-    assert "en az 3" in result["message"]
+    assert result["target_markets"] == 2
+    assert result["selected_markets"] == ["MS1", "MSX"]
     with pytest.raises(ValueError):
         db.find_similar_live_matches(
             conn, "some-key", "65",
