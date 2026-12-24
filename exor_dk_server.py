@@ -2580,8 +2580,7 @@ def _handle_ws_frame(payload):
         item for item in parsed_items if _contains_current_odds(item)
     ]
 
-    # Keep raw currentOdds frames until their exact payload schema is verified.
-    # This is diagnostic capture only; it does not alter live odds or analysis.
+    # Keep raw currentOdds frames as a diagnostic trail alongside parsed odds.
     if current_odds_frames:
         captured_at = datetime.now().isoformat(timespec="seconds")
         try:
@@ -2593,7 +2592,7 @@ def _handle_ws_frame(payload):
                             "captured_at": captured_at,
                             "kind": "currentOdds",
                             "raw": json.dumps(frame, ensure_ascii=False)[:20000],
-                        }, ensure_ascii=False) + "\\n")
+                        }, ensure_ascii=False) + "\n")
         except Exception as exc:
             print(f"[WS ODDS LOG HATA] {exc}")
 
@@ -2695,7 +2694,10 @@ def _handle_ws_frame(payload):
 
                     if minute_key is not None:
                         timestamp = datetime.now().strftime("%H:%M")
+                        is_new_minute_slot = minute_key not in (row.get("dk") or {})
                         slot = _seed_minute_slot(row, minute_key, timestamp)
+                        if is_new_minute_slot:
+                            _clear_current_minute_market_odds(slot)
                         minute_text = _minute_display(minute_key)
 
                         if slot.get("MIN") != minute_text:
@@ -2720,7 +2722,10 @@ def _handle_ws_frame(payload):
                     if minute_key is None:
                         break
                     timestamp = datetime.now().strftime("%H:%M")
+                    is_new_minute_slot = minute_key not in (row.get("dk") or {})
                     slot = _seed_minute_slot(row, minute_key, timestamp)
+                    if is_new_minute_slot:
+                        _clear_current_minute_market_odds(slot)
                     if not slot.get("MIN"):
                         slot["MIN"] = _minute_display(minute_key)
                     captured_at = datetime.now().isoformat(timespec="milliseconds")
