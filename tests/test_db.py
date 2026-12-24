@@ -406,3 +406,24 @@ def test_connect_adds_status_column_to_existing_database(tmp_path):
     }
     assert "status" in columns
     db.close_all()
+
+
+def test_mark_finished_event_ids_only_updates_terminal_ids(conn):
+    ended = {**_sample_row(), "event_id": "terminal-1", "active": True}
+    live = {**_sample_row(), "home": "Live", "away": "Match",
+            "event_id": "still-live", "active": True}
+    ended_id = db.upsert_match(conn, ended, "2026-12-19T10:00:00")
+    live_id = db.upsert_match(conn, live, "2026-12-19T10:00:00")
+
+    updated = db.mark_finished_event_ids(conn, {"terminal-1"})
+    assert updated == 1
+    ended_saved = conn.execute(
+        "SELECT status, active FROM matches WHERE id=?", (ended_id,)
+    ).fetchone()
+    live_saved = conn.execute(
+        "SELECT status, active FROM matches WHERE id=?", (live_id,)
+    ).fetchone()
+    assert ended_saved["status"] == "ended"
+    assert ended_saved["active"] == 0
+    assert live_saved["status"] == ""
+    assert live_saved["active"] == 1
