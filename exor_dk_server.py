@@ -2988,9 +2988,21 @@ def _extract_live_score(raw):
 
         if isinstance(value, str):
             m = re.search(r"(\d+)\s*[-:]\s*(\d+)", value)
-
             if m:
                 return f"{m.group(1)}-{m.group(2)}"
+
+    # Gerçek toplu feed skoru data.sc[event.i] içindeki ht/at nesnelerinde.
+    # Sağlayıcıya göre r veya c alanı gelir; mevcut r öncelikli, yoksa c kullan.
+    home_score = sc.get("ht") if isinstance(sc.get("ht"), dict) else {}
+    away_score = sc.get("at") if isinstance(sc.get("at"), dict) else {}
+    for score_key in ("r", "c"):
+        home_value = home_score.get(score_key)
+        away_value = away_score.get(score_key)
+        if home_value is not None and away_value is not None:
+            try:
+                return f"{int(home_value)}-{int(away_value)}"
+            except (TypeError, ValueError, OverflowError):
+                continue
 
     m_list = raw.get("m")
 
