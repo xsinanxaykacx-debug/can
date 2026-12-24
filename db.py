@@ -11,6 +11,8 @@ import sqlite3
 import threading
 from datetime import datetime
 
+import sportradar
+
 _LOCK = threading.RLock()
 _LOCAL = threading.local()
 
@@ -170,6 +172,7 @@ def init_db(db_path):
     conn = connect(db_path)
     with _LOCK:
         conn.executescript(SCHEMA)
+        sportradar.init_schema(conn)
         # Eski test alarm kayıtlarını kalıcı geçmişten temizle.
         conn.execute(
             "DELETE FROM alarms_fired WHERE LOWER(TRIM(COALESCE(source, ''))) = 'test'"
