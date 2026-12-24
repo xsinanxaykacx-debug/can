@@ -109,7 +109,7 @@ def test_single_live_feed_failure_raises_instead_of_returning_partial_data(
 
     event_calls = [url for url in calls if "/sportsbook/events" in url]
     assert event_calls == [
-        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0"
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0"
     ]
 
 
