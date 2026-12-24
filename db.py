@@ -574,6 +574,44 @@ def _historical_result_probabilities(candidates):
     return {"sample_count": count, "markets": markets}
 
 
+def _movement_similarity(target_movement, historical_movement, markets):
+    """İki maçın seçili marketlerdeki 5 dakikalık oran hareketini puanla."""
+    import math
+
+    target_values = (target_movement or {}).get("markets") or {}
+    historical_values = (historical_movement or {}).get("markets") or {}
+    market_scores = []
+    direction_matches = 0
+
+    for market in markets:
+        target_item = target_values.get(market)
+        historical_item = historical_values.get(market)
+        if not isinstance(target_item, dict) or not isinstance(historical_item, dict):
+            continue
+        try:
+            target_pct = float(target_item["pct_change"])
+            historical_pct = float(historical_item["pct_change"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(target_pct) or not math.isfinite(historical_pct):
+            continue
+
+        same_direction = target_item.get("direction") == historical_item.get("direction")
+        if same_direction:
+            direction_matches += 1
+            # Yüzde değişim farkı yüzde-puan cinsinden ölçülür.
+            market_scores.append(max(0.0, 100.0 - abs(target_pct - historical_pct)))
+        else:
+            # Zıt yöndeki hareket, büyüklük yakın olsa bile benzer kabul edilmez.
+            market_scores.append(0.0)
+
+    return {
+        "score": round(sum(market_scores) / len(market_scores), 1) if market_scores else None,
+        "compared_markets": len(market_scores),
+        "direction_matches": direction_matches,
+    }
+
+
 def find_similar_live_matches(conn, match_key, minute_key, target_odds,
                               tolerance=0.05, limit=100, market_keys=None,
                               min_minute=None, max_minute=None, target_score=None):
@@ -723,9 +761,26 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         historical_movement = _minute_odds_movement(
             conn, movement_cache_key, row["minute_key"], list(target.keys())
         )
+        movement_similarity = _movement_similarity(
+            target_movement, historical_movement, list(target.keys())
+        )
+        odds_similarity_score = (
+            100.0 if exact else
+            max(0.0, 100.0 * (1.0 - avg_diff / max(tolerance, 0.005)))
+        )
+        movement_similarity_score = movement_similarity["score"]
+        similarity_score = (
+            odds_similarity_score if movement_similarity_score is None else
+            odds_similarity_score * 0.70 + movement_similarity_score * 0.30
+        )
         candidate = {
             "match_id": row["id"],
             "odds_movement": historical_movement,
+            "odds_similarity_score": round(odds_similarity_score, 1),
+            "movement_similarity_score": movement_similarity_score,
+            "movement_compared_markets": movement_similarity["compared_markets"],
+            "movement_direction_matches": movement_similarity["direction_matches"],
+            "similarity_score": round(similarity_score, 1),
             "date": row["date"] or "", "time": row["time"] or "",
             "league": row["league"] or "", "home": row["home"] or "",
             "away": row["away"] or "", "minute_score": row["sk"] or "",
@@ -740,7 +795,10 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "next_goal_delta": next_goal_delta,
         }
         current = best_by_match.get(row["id"])
-        rank = (candidate["minute_diff"], candidate["avg_diff"], candidate["max_diff"])
+        rank = (
+            candidate["minute_diff"], -candidate["similarity_score"],
+            candidate["avg_diff"], candidate["max_diff"],
+        )
         if current is None or rank < current["_rank"]:
             candidate["_rank"] = rank
             best_by_match[row["id"]] = candidate
@@ -750,7 +808,8 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         item.pop("match_id", None)
         item.pop("_rank", None)
     candidates.sort(key=lambda item: (
-        item["minute_diff"], not item["exact"], -item["coverage_pct"],
+        item["minute_diff"], -item["similarity_score"],
+        not item["exact"], -item["coverage_pct"],
         item["avg_diff"], item["date"], item["time"]
     ))
     candidates = candidates[:max(1, min(500, int(limit)))]
