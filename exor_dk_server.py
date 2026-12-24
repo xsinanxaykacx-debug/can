@@ -2868,7 +2868,7 @@ def _ws_retry_delay(failures):
     return min(2 ** (failures - 1), 30)
 
 
-def websocket_capture_loop():
+def sportradar_capture_loop():
     if not HAS_PLAYWRIGHT:
         _ws_status_update(state="unavailable")
         print("[WS] Playwright kurulu değil. Dakika yakalama kapalı.")
@@ -2951,10 +2951,10 @@ def websocket_capture_loop():
             WS_STOP.wait(delay)
 
     _ws_status_update(state="stopped", reconnect_attempt=0)
-    print("[WS] WebSocket dinleyicisi durduruldu.")
+    print("[SPORTRADAR] Gismo yanıt dinleyicisi durduruldu.")
 
 
-def start_ws_capture():
+def start_sportradar_capture():
     global WS_THREAD
 
     if not HAS_PLAYWRIGHT:
@@ -2969,7 +2969,7 @@ def start_ws_capture():
     _ws_status_update(state="starting", last_error="", reconnect_attempt=0)
 
     WS_THREAD = threading.Thread(
-        target=websocket_capture_loop,
+        target=sportradar_capture_loop,
         daemon=True
     )
 
@@ -5188,7 +5188,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/start":
 
             POLL_STOP.clear()
-            start_ws_capture()
+            start_sportradar_capture()
 
             with LOCK:
 
@@ -5503,7 +5503,7 @@ if __name__ == "__main__":
                     print(f"[DB TEMİZLİK HATA] {exc}")
 
         threading.Thread(target=_cleanup_loop, daemon=True).start()
-        start_ws_capture()
+        start_sportradar_capture()
 
         try:
 
