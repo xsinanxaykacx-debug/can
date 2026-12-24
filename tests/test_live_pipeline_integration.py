@@ -1,7 +1,4 @@
-"""End-to-end WebSocket -> ingest -> JSON/SQLite -> XLSX integration tests.
-
-All persistent paths are redirected to pytest's temporary directory.
-"""
+"""Single live-feed -> canonical ingest -> JSON/SQLite/XLSX integration tests."""
 import json
 import sqlite3
 
@@ -15,7 +12,6 @@ import exor_dk_server as srv
 def isolated_pipeline(monkeypatch, tmp_path):
     out = tmp_path / "KAYITLAR"
     out.mkdir()
-
     paths = {
         "OUT_DIR": out,
         "JSON_PATH": out / "exor-dk-matris.json",
@@ -29,19 +25,15 @@ def isolated_pipeline(monkeypatch, tmp_path):
     }
     for name, path in paths.items():
         monkeypatch.setattr(srv, name, str(path))
-
     db.close_all()
     monkeypatch.setattr(srv, "HAS_DB", True)
     monkeypatch.setattr(srv, "save_hourly_json_backup_locked", lambda: None)
-
     srv.MATRIX.clear()
     srv.WS_MINUTES.clear()
     srv.ALARMS.clear()
     srv.ALARM_EVENTS.clear()
     monkeypatch.setattr(srv, "POLL_COUNT", 0)
-
     yield paths
-
     db.close_all()
     srv.MATRIX.clear()
     srv.WS_MINUTES.clear()
@@ -49,75 +41,74 @@ def isolated_pipeline(monkeypatch, tmp_path):
     srv.ALARM_EVENTS.clear()
 
 
-def test_websocket_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path):
-    openpyxl = pytest.importorskip("openpyxl")
-    paths = isolated_pipeline
+def _market(odd):
+    return [{
+        "st": 4,
+        "sov": "",
+        "o": [
+            {"n": "1", "odd": odd},
+            {"n": "0", "odd": 3.20},
+            {"n": "2", "odd": 4.10},
+        ],
+    }]
 
-    # 1) WebSocket currentScore message supplies the authoritative minute.
-    frame = json.dumps({
-        "target": "currentScore",
-        "arguments": [{"id": "integration-123", "min": "90 + 2"}],
-    })
-    srv._handle_ws_frame(frame)
 
-    assert srv.WS_MINUTES["integration-123"]["minute"] == "90+2"
-
-    # 2) REST event ingestion joins the WebSocket minute to the match,
-    # updates the matrix and writes JSON + SQLite.
-    event = {
-        "event_id": "integration-123",
+def _event(event_id, minute, score, odd=None):
+    return {
+        "event_id": event_id,
+        "sportradar_match_id": "sr-" + event_id,
         "date": "2026-12-23",
         "time": "20:15",
         "league": "Integration League",
         "home": "Pipeline Home",
         "away": "Pipeline Away",
-        "sc": {"score": "1-0"},
-        "m": [],
+        "minute": minute,
+        "sc": {"score": score},
+        "m": _market(odd) if odd is not None else [],
     }
-    srv.ingest([event], source_label="integration-test")
 
-    key = "2026-12-23|20:15|Pipeline Home|Pipeline Away"
-    row = srv.MATRIX[key]
+
+def test_single_feed_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    paths = isolated_pipeline
+
+    # Tek canlı feed aynı payload içinde event ID, Sportradar ID, dakika ve skoru taşır.
+    srv.ingest([_event("integration-123", "90+2", "1-0")], source_label="iddaa")
+
+    row = srv.MATRIX["integration-123"]
     assert row["minute"] == "90+2"
+    assert row["sportradar_match_id"] == "sr-integration-123"
     assert row["dk"]["90+2"]["MIN"] == "90+2'"
     assert row["dk"]["90+2"]["SK"] == "1-0"
 
     with paths["JSON_PATH"].open(encoding="utf-8") as handle:
         payload = json.load(handle)
-    json_rows = payload["rows"]
-    assert len(json_rows) == 1
-    assert json_rows[0]["event_id"] == "integration-123"
-    assert json_rows[0]["dk"]["90+2"]["SK"] == "1-0"
+    assert len(payload["rows"]) == 1
+    assert payload["rows"][0]["event_id"] == "integration-123"
 
-    # 3) SQLite has the same match and minute slot plus the ingest snapshot.
     conn = sqlite3.connect(paths["DB_PATH"])
     try:
         match = conn.execute(
-            """SELECT id, minute, last_score FROM matches
-               WHERE event_id=?""",
+            """SELECT id, minute, last_score, sportradar_match_id
+               FROM matches WHERE event_id=?""",
             ("integration-123",),
         ).fetchone()
-        assert match == (1, "90+2", "1-0")
-
+        assert match == (1, "90+2", "1-0", "sr-integration-123")
         slot = conn.execute(
             """SELECT minute_display, sk FROM minute_slots
                WHERE match_id=? AND minute_key=?""",
             (match[0], "90+2"),
         ).fetchone()
         assert slot == ("90+2'", "1-0")
-
-        snapshot_count = conn.execute(
-            "SELECT COUNT(*) FROM odds_snapshots WHERE match_id=?",
-            (match[0],),
-        ).fetchone()[0]
-        assert snapshot_count == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM matches WHERE sportradar_match_id=?",
+            ("sr-integration-123",),
+        ).fetchone()[0] == 1
     finally:
         conn.close()
 
-    # 4) XLSX export retains the exact match, minute display and score.
     exported = tmp_path / "pipeline.xlsx"
     srv.export_json_to_xlsx(str(paths["JSON_PATH"]), str(exported))
-
     workbook = openpyxl.load_workbook(exported, read_only=False, data_only=True)
     try:
         sheet = workbook["Canli_DK"]
@@ -125,7 +116,6 @@ def test_websocket_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path)
         assert sheet.max_column == 7 + len(srv.FIXED_MINUTE_KEYS) * (
             len([column for column in srv.DK_COLS if column != "MIN"])
         )
-
         minute_index = srv.FIXED_MINUTE_KEYS.index("90+2")
         market_columns = [column for column in srv.DK_COLS if column != "MIN"]
         first_column = 8 + minute_index * len(market_columns)
@@ -138,71 +128,33 @@ def test_websocket_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path)
     finally:
         workbook.close()
 
-def test_repeated_websocket_updates_and_score_changes_keep_snapshot_history(
-    isolated_pipeline,
-):
+
+def test_single_feed_keeps_multiple_odds_changes_in_one_minute(isolated_pipeline):
     paths = isolated_pipeline
 
-    def send_minute(minute):
-        frame = json.dumps({
-            "target": "currentScore",
-            "arguments": [{"id": "integration-456", "min": minute}],
-        })
-        srv._handle_ws_frame(frame)
+    # Aynı maç ve aynı dakika için üç ayrı feed turu; üç fiyat da geçmişte kalır.
+    for odd in (2.10, 2.05, 2.00):
+        srv.ingest([_event("integration-456", "65", "0-0", odd)], source_label="iddaa")
 
-    def event(score, odd):
-        return {
-            "event_id": "integration-456",
-            "date": "2026-12-23",
-            "time": "21:30",
-            "league": "Integration League",
-            "home": "Snapshot Home",
-            "away": "Snapshot Away",
-            "sc": {"score": score},
-            "m": [{
-                "st": 4,
-                "sov": "",
-                "o": [
-                    {"n": "1", "odd": odd},
-                    {"n": "0", "odd": 3.2},
-                    {"n": "2", "odd": 4.1},
-                ],
-            }],
-        }
+    # Sonraki dakikalarda skor ve oran değişimleri aynı maç kaydına eklenir.
+    srv.ingest([_event("integration-456", "66", "0-0", 1.95)], source_label="iddaa")
+    srv.ingest([_event("integration-456", "67", "1-0", 1.92)], source_label="iddaa")
 
-    # First observation creates the match and its first persisted snapshot.
-    send_minute("65")
-    send_minute("65")  # duplicate WS delivery must remain idempotent
-    srv.ingest([event("0-0", 2.10)], source_label="integration-test")
-
-    # A repeated WS minute is delivered twice; the DB minute slot is an upsert,
-    # not a duplicate row. The next REST poll still creates one new snapshot.
-    send_minute("66")
-    send_minute("66")
-    srv.ingest([event("0-0", 2.05)], source_label="integration-test")
-
-    # Score changes at the next minute and must be reflected in the new slot
-    # and snapshot without replacing the earlier score history.
-    send_minute("67")
-    send_minute("67")
-    srv.ingest([event("1-0", 1.92)], source_label="integration-test")
-
-    key = "2026-12-23|21:30|Snapshot Home|Snapshot Away"
-    row = srv.MATRIX[key]
+    row = srv.MATRIX["integration-456"]
     assert row["minute"] == "67"
     assert row["last_score"] == "1-0"
     assert row["dk"]["65"]["SK"] == "0-0"
     assert row["dk"]["66"]["SK"] == "0-0"
     assert row["dk"]["67"]["SK"] == "1-0"
-    assert len(row["snapshots"]) == 3
+    assert srv._market_export_value(row["dk"]["65"], "MS1") == (
+        "2,10 - 2,05 - 2,00"
+    )
+    assert len(row["snapshots"]) == 5
 
     with paths["JSON_PATH"].open(encoding="utf-8") as handle:
         payload = json.load(handle)
-    saved = payload["rows"][0]
-    assert saved["minute"] == "67"
-    assert [snap["score"] for snap in saved["snapshots"]] == [
-        "0-0", "0-0", "1-0"
-    ]
+    assert len(payload["rows"]) == 1
+    assert payload["rows"][0]["sportradar_match_id"] == "sr-integration-456"
 
     conn = sqlite3.connect(paths["DB_PATH"])
     try:
@@ -212,33 +164,36 @@ def test_repeated_websocket_updates_and_score_changes_keep_snapshot_history(
             ("integration-456",),
         ).fetchone()
         assert (minute, score) == ("67", "1-0")
+        assert conn.execute(
+            "SELECT COUNT(*) FROM matches WHERE sportradar_match_id=?",
+            ("sr-integration-456",),
+        ).fetchone()[0] == 1
 
         slots = conn.execute(
-            """SELECT minute_key, sk FROM minute_slots
-               WHERE match_id=? ORDER BY minute_key""",
+            """SELECT minute_key, sk, odds_json FROM minute_slots
+               WHERE match_id=? ORDER BY minute_num""",
             (match_id,),
         ).fetchall()
-        assert slots == [("65", "0-0"), ("66", "0-0"), ("67", "1-0")]
+        assert [(item[0], item[1]) for item in slots] == [
+            ("65", "0-0"), ("66", "0-0"), ("67", "1-0")
+        ]
+        minute_65_odds = json.loads(slots[0][2])
+        assert [item["value"] for item in minute_65_odds["_odds_history"]["MS1"]] == [
+            "2,10", "2,05", "2,00"
+        ]
 
         snapshots = conn.execute(
             """SELECT minute_key, score, odds_json FROM odds_snapshots
                WHERE match_id=? ORDER BY id""",
             (match_id,),
         ).fetchall()
-        assert len(snapshots) == 3
+        assert len(snapshots) == 5
         assert [(item[0], item[1]) for item in snapshots] == [
-            ("65", "0-0"), ("66", "0-0"), ("67", "1-0")
+            ("65", "0-0"), ("65", "0-0"), ("65", "0-0"),
+            ("66", "0-0"), ("67", "1-0"),
         ]
         assert [json.loads(item[2])["MS1"] for item in snapshots] == [
-            "2,10", "2,05", "1,92"
+            "2,10", "2,05", "2,00", "1,95", "1,92"
         ]
-
-        # Re-delivered WS frames must not create duplicate minute-slot rows.
-        slot_count = conn.execute(
-            "SELECT COUNT(*) FROM minute_slots WHERE match_id=?",
-            (match_id,),
-        ).fetchone()[0]
-        assert slot_count == 3
     finally:
         conn.close()
-
