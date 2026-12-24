@@ -3336,7 +3336,7 @@ def extract_iddaa_markets(raw):
                 if not odd:
                     continue
                 name = re.sub(
-                    r"\\s+",
+                    r"\s+",
                     "",
                     str(
                         outcome.get("na")
