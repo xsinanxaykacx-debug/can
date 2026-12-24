@@ -38,6 +38,53 @@ def test_contains_current_odds_rejects_other_frames():
     assert srv._contains_current_odds({"target": "heartbeat"}) is False
 
 
+def test_find_current_odds_records_extracts_event_markets():
+    frame = {
+        "target": "currentOdds",
+        "arguments": [{
+            "eid": "123",
+            "m": [{
+                "st": 4, "sov": "",
+                "o": [
+                    {"n": "1", "odd": 1.42},
+                    {"n": "0", "odd": 3.30},
+                    {"n": "2", "odd": 5.10},
+                ],
+            }],
+        }],
+    }
+    assert srv._find_current_odds_records(frame) == [
+        ("123", {"MS1": "1,42", "MSX": "3,30", "MS2": "5,10"})
+    ]
+
+
+def test_append_ws_odds_keeps_distinct_prices_in_order():
+    slot = {}
+    assert srv._append_ws_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:01.000")
+    assert not srv._append_ws_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:02.000")
+    assert srv._append_ws_odds(slot, {"MS1": "1,38"}, "2026-12-24T13:00:03.000")
+    assert srv._append_ws_odds(slot, {"MS1": "1,45"}, "2026-12-24T13:00:04.000")
+    assert slot["MS1"] == "1,45"
+    assert [item["value"] for item in slot["_odds_history"]["MS1"]] == [
+        "1,42", "1,38", "1,45"
+    ]
+
+
+def test_market_export_value_joins_ws_history_and_falls_back_to_latest():
+    slot = {
+        "MS1": "1,45",
+        "_odds_history": {
+            "MS1": [
+                {"value": "1,42", "at": "t1"},
+                {"value": "1,38", "at": "t2"},
+                {"value": "1,45", "at": "t3"},
+            ]
+        },
+    }
+    assert srv._market_export_value(slot, "MS1") == "1,42 - 1,38 - 1,45"
+    assert srv._market_export_value({"MSX": "3,30"}, "MSX") == "3,30"
+
+
 # =========================================================
 # _normalize_minute
 # =========================================================
