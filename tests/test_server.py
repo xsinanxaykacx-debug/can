@@ -138,19 +138,19 @@ def test_extract_signalr_markets_ignores_unavailable_and_unselected_lines():
     assert srv.extract_iddaa_markets(raw) == {"1,5Ü": "2,04"}
 
 
-def test_append_ws_odds_keeps_distinct_prices_in_order():
+def test_append_minute_odds_keeps_distinct_prices_in_order():
     slot = {}
-    assert srv._append_ws_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:01.000")
-    assert not srv._append_ws_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:02.000")
-    assert srv._append_ws_odds(slot, {"MS1": "1,38"}, "2026-12-24T13:00:03.000")
-    assert srv._append_ws_odds(slot, {"MS1": "1,45"}, "2026-12-24T13:00:04.000")
+    assert srv._append_minute_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:01.000")
+    assert not srv._append_minute_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:02.000")
+    assert srv._append_minute_odds(slot, {"MS1": "1,38"}, "2026-12-24T13:00:03.000")
+    assert srv._append_minute_odds(slot, {"MS1": "1,45"}, "2026-12-24T13:00:04.000")
     assert slot["MS1"] == "1,45"
     assert [item["value"] for item in slot["_odds_history"]["MS1"]] == [
         "1,42", "1,38", "1,45"
     ]
 
 
-def test_market_export_value_joins_ws_history_and_falls_back_to_latest():
+def test_market_export_value_joins_minute_history_and_falls_back_to_latest():
     slot = {
         "MS1": "1,45",
         "_odds_history": {
