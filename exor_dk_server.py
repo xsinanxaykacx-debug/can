@@ -278,6 +278,12 @@ button.is-busy{opacity:.5;pointer-events:none}
 .btn-alarm{background:#b45309;border-color:#f59e0b;color:#fff}
 .btn-csv{background:#0f766e;border-color:#14b8a6;color:#fff}
 .btn-sm{height:26px;padding:0 8px;font-size:11px}
+.similar-market-picker{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.similar-market-title{font-size:12px;font-weight:700;margin-bottom:8px;color:var(--txt)}
+.similar-market-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}
+.similar-market-option{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);font-size:11.5px;cursor:pointer}
+.similar-market-option input{width:14px;height:14px;margin:0;accent-color:#3987ff}
+.similar-market-option:has(input:checked){border-color:#3987ff;background:rgba(57,135,255,.12)}
 .chk{
  display:flex;gap:6px;align-items:center;padding:0 10px;
  height:34px;border:1px solid var(--line);
@@ -555,7 +561,13 @@ tbody tr.has-alarm .c0{
     </select>
     <button class="btn-csv" id="similarRun" onclick="runSimilarMatches()">BENZER MAÇLARI BUL</button>
    </div>
-   <div id="similarOutput" class="similar-note">Analiz için dakika seçip arama başlat.</div>
+   <div class="similar-market-picker">
+    <div class="similar-market-title">Karşılaştırılacak marketleri seç</div>
+    <div class="similar-market-grid">
+     <label class="similar-market-option"><input type="checkbox" class="similarMarket" value="MS1"><span>MS1</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="MSX"><span>MSX</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="MS2"><span>MS2</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="KGV"><span>KGV</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="KGY"><span>KGY</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="0,5A"><span>0,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="0,5Ü"><span>0,5Ü</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="1,5A"><span>1,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="1,5Ü"><span>1,5Ü</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="2,5A"><span>2,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="2,5Ü"><span>2,5Ü</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="3,5A"><span>3,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="3,5Ü"><span>3,5Ü</span></label>
+    </div>
+   </div>
+   <div id="similarOutput" class="similar-note">Marketleri ve dakikayı seçip arama başlat.</div>
   </div>
  </div>
 
@@ -1019,11 +1031,13 @@ async function runSimilarMatches(){
  const minute=document.querySelector('#similarMinute').value;
  const tolerance=document.querySelector('#similarTolerance').value;
  const output=document.querySelector('#similarOutput');
+ const markets=Array.from(document.querySelectorAll('.similarMarket:checked')).map(el=>el.value);
  if(!key||!minute){output.textContent='Karşılaştırılabilir dakika kaydı bulunamadı.';return;}
+ if(!markets.length){output.textContent='Karşılaştırma için en az bir market seç.';return;}
  DETAIL_SIMILAR=null;DETAIL_SIMILAR_ERROR='';DETAIL_SIMILAR_LOADING=true;DETAIL_SIMILAR_KEY=key;
  renderSimilarPanel();
  try{
-  const params=new URLSearchParams({key:key,minute:minute,tolerance:tolerance});
+  const params=new URLSearchParams({key:key,minute:minute,tolerance:tolerance,markets:markets.join(',')});
   const response=await fetch('/api/similar-matches?'+params.toString());
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
@@ -1042,7 +1056,7 @@ function renderSimilarPanel(){
  if(DETAIL_SIMILAR_LOADING){output.textContent='CANORAN arşivindeki tamamlanmış maçlar karşılaştırılıyor...';return;}
  if(DETAIL_SIMILAR_ERROR){output.textContent='Analiz hatası: '+DETAIL_SIMILAR_ERROR;return;}
  const data=DETAIL_SIMILAR_KEY===DETAIL_KEY?DETAIL_SIMILAR:null;
- if(!data){output.textContent='Analiz için dakika seçip arama başlat.';return;}
+ if(!data){output.textContent='Marketleri ve dakikayı seçip arama başlat.';return;}
  const summary=data.summary||{}, outcomes=summary.outcomes||{}, matches=data.matches||[];
  const pct=summary.goal_after_pct??0;
  const cards=[
@@ -1062,7 +1076,7 @@ function renderSimilarPanel(){
   '<td>'+esc(item.matched_markets)+'/'+esc(item.target_markets)+'</td>'+
   '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td></tr>').join('');
  output.innerHTML='<div class="similar-note">DK'+esc(data.minute)+' · ±'+esc(data.tolerance)+' · '+
-  esc(data.target_markets)+' karşılaştırma marketi. Sonuçlar yalnızca kaydedilmiş verilerden hesaplanır.</div>'+
+  esc(data.target_markets)+' seçili market. Sonuçlar yalnızca seçtiğin marketler ve kaydedilmiş veriler üzerinden hesaplanır.</div>'+
   '<div class="similar-summary">'+stats+'</div>'+
   (data.message?'<div class="similar-note">'+esc(data.message)+'</div>':'')+
   '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th><th>Seçilen DK skoru</th>'+
@@ -4112,6 +4126,10 @@ class Handler(BaseHTTPRequestHandler):
             match_key = (query.get("key") or [""])[0].strip()
             minute_key = (query.get("minute") or [""])[0].strip()
             tolerance_raw = (query.get("tolerance") or ["0.05"])[0].strip()
+            market_keys = [
+                item.strip() for item in (query.get("markets") or [""])[0].split(",")
+                if item.strip()
+            ]
             if not match_key or len(match_key) > 512 or not minute_key:
                 self._send(
                     400,
@@ -4145,7 +4163,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 result = dbmod.find_similar_live_matches(
                     conn, match_key, minute_key, target_slot["odds"],
-                    tolerance=tolerance_raw, limit=100,
+                    tolerance=tolerance_raw, limit=100, market_keys=market_keys,
                 )
                 result["target_score"] = target_slot["sk"]
                 result["target_markets_detail"] = target_slot["odds"]
