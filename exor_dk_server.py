@@ -45,6 +45,13 @@ except ImportError:
     HAS_DB = False
     dbmod = None
 
+try:
+    import sportradar as sportradar_mod
+    HAS_SPORTRADAR = True
+except ImportError:
+    HAS_SPORTRADAR = False
+    sportradar_mod = None
+
 
 # =========================================================
 # CONFIG
@@ -1890,6 +1897,77 @@ def _db_conn():
         return None
 
 
+def _capture_sportradar_response(response):
+    """Persist Sportradar responses observed by the existing browser session."""
+    if not HAS_DB or not HAS_SPORTRADAR:
+        return
+    response_url = str(getattr(response, "url", "") or "")
+    target = sportradar_mod.classify_feed_url(response_url)
+    if not target:
+        return
+
+    feed, match_id = target
+    captured_at = datetime.now().isoformat(timespec="milliseconds")
+    status = getattr(response, "status", None)
+    conn = _db_conn()
+    if conn is None:
+        print(f"[SPORTRADAR DB] {feed} maç={match_id}: SQLite bağlantısı yok.")
+        return
+
+    try:
+        if int(status or 0) != 200:
+            result = sportradar_mod.capture_response(
+                conn, response_url, status, None, captured_at
+            )
+        else:
+            try:
+                payload = response.json()
+            except Exception as exc:
+                sportradar_mod.record_feed_error(
+                    conn, response_url, f"JSON okunamadı: {exc}",
+                    captured_at, http_status=status,
+                )
+                print(
+                    f"[SPORTRADAR HATA] {feed} maç={match_id}: "
+                                       f"JSON okunamadı ({type(exc).__name__})."
+                )
+                return
+            result = sportradar_mod.capture_response(
+                conn, response_url, status, payload, captured_at
+            )
+        if result and result.get("captured"):
+            detail = (
+                f"istatistik_kaydedildi={result.get('stats_saved')}"
+                if feed == "match_detailsextended"
+                else (
+                    f"değişen_olay={result.get('events_changed')}"
+                    if feed == "match_timelinedelta"
+                    else "maç_bilgisi_güncellendi"
+                )
+            )
+            print(
+                f"[SPORTRADAR] {feed} maç={match_id} "
+                f"{detail}"
+            )
+        elif result:
+            print(
+                f"[SPORTRADAR HTTP] {feed} maç={match_id} "
+                f"durum={result.get('reason')}"
+            )
+    except Exception as exc:
+        try:
+            sportradar_mod.record_feed_error(
+                conn, response_url, f"{type(exc).__name__}: {exc}",
+                captured_at, http_status=status,
+            )
+        except Exception:
+            pass
+        print(
+            f"[SPORTRADAR HATA] {feed} maç={match_id}: "
+            f"{type(exc).__name__}: {str(exc)[:300]}"
+        )
+
+
 def _db_sync_match(conn, row, now_iso):
     """Matris satırını SQLite'a yaz; match_id döndür."""
     if conn is None:
@@ -2837,6 +2915,9 @@ def websocket_capture_loop():
                         )
 
                     page.on("websocket", on_websocket)
+                    # Signed Sportradar URLs are observed from the live page;
+                    # the expiring T token is never hardcoded or persisted.
+                    page.on("response", _capture_sportradar_response)
 
                     page.goto(
                         "https://www.iddaa.com",
