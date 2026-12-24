@@ -796,11 +796,18 @@ def test_historical_probabilities_report_wilson_method_and_confidence_level():
 
 def test_next_goal_window_statistics_use_window_specific_observed_samples():
     candidates = [
-        {"next_goal_delta": 3, "next_goal_observation": "goal_recorded"},
-        {"next_goal_delta": 8, "next_goal_observation": "goal_recorded"},
-        {"next_goal_delta": 20, "next_goal_observation": "goal_recorded"},
-        {"next_goal_delta": None, "next_goal_observation": "no_goal"},
-        {"next_goal_delta": None, "next_goal_observation": "unknown"},
+        {"next_goal_delta": 3, "next_goal_observation": "goal_recorded",
+         "next_goal_observed_through": 3},
+        # İlk 5 dakika kesintisiz gözlenmiş; 8. dakikadaki golün 5 dk
+        # penceresinden sonra olduğu biliniyor, ancak 10 dk penceresi bilinmiyor.
+        {"next_goal_delta": 8, "next_goal_observation": "goal_recorded",
+         "next_goal_observed_through": 5},
+        {"next_goal_delta": 20, "next_goal_observation": "goal_recorded",
+         "next_goal_observed_through": 20},
+        {"next_goal_delta": None, "next_goal_observation": "no_goal",
+         "next_goal_observed_through": 0},
+        {"next_goal_delta": None, "next_goal_observation": "unknown",
+         "next_goal_observed_through": 0},
     ]
 
     result = db._next_goal_window_statistics(candidates)
@@ -811,14 +818,15 @@ def test_next_goal_window_statistics_use_window_specific_observed_samples():
     assert result[5]["ci95_low"] == 4.6
     assert result[5]["ci95_high"] == 69.9
 
-    assert result[10]["goal_count"] == 2
-    assert result[10]["sample_count"] == 4
-    assert result[10]["pct"] == 50.0
-    assert result[10]["ci95_low"] == 15.0
-    assert result[10]["ci95_high"] == 85.0
+    assert result[10]["goal_count"] == 1
+    assert result[10]["sample_count"] == 3
+    assert result[10]["pct"] == 33.3
+    assert result[10]["ci95_low"] == 6.1
+    assert result[10]["ci95_high"] == 79.2
 
-    assert result[15]["goal_count"] == 2
-    assert result[15]["sample_count"] == 4
+    assert result[15]["goal_count"] == 1
+    assert result[15]["sample_count"] == 3
+    assert result[15]["pct"] == 33.3
     assert result[15]["sample_reliability"]["level"] == "very_low"
 
 
