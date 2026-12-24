@@ -1136,7 +1136,8 @@ function renderBotExAutoResults(results){
 
 async function runBotExAutoAnalysis(){
  const key=DETAIL_KEY;
- const minute=document.querySelector('#similarMinute').value;
+ const minuteSelect=document.querySelector('#similarMinute');
+ const minute=minuteSelect.options.length?minuteSelect.options[minuteSelect.options.length-1].value:'';
  const status=document.querySelector('#botExAutoStatus');
  const output=document.querySelector('#botExAutoOutput');
  const button=document.querySelector('#botExAutoRun');
