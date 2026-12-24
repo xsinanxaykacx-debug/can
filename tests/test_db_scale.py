@@ -13,6 +13,7 @@ def test_30k_match_archive_minute_lookup_uses_composite_index(tmp_path):
     db.close_all()
     conn = db.init_db(str(tmp_path / "scale.db"))
     try:
+        conn.execute("BEGIN")
         matches = [
             (f"scale-{i}", f"2026-12-{(i % 28) + 1:02d}", "12:00", "League",
              f"Home {i}", f"Away {i}", "1-0", "0", "", 0,
