@@ -223,3 +223,8 @@ def test_missing_kickoff_does_not_link_without_independent_live_evidence():
     assert result["created"] == 0
     assert result["candidates"] == 0
     conn.close()
+
+
+
+def test_turkish_dotless_i_team_names_normalize_consistently():
+    assert sportradar_matching._norm("Şanlıurfaspor") == sportradar_matching._norm("Sanliurfaspor")
