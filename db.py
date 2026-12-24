@@ -797,8 +797,10 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
                m.last_score, ms.minute_key, ms.sk, ms.odds_json
         FROM matches m
         JOIN minute_slots ms ON ms.match_id = m.id
-        WHERE m.active = 0
-          AND COALESCE(TRIM(m.status), '') IN ('', 'ended')
+        WHERE (
+              m.active = 0
+              OR LOWER(TRIM(COALESCE(m.status, ''))) = 'ended'
+          )
           AND m.match_key <> ?
           AND TRIM(COALESCE(m.last_score, '')) <> ''
         """,
