@@ -160,7 +160,7 @@ def _candidate(iddaa, sr):
     }
 
 
-def run_auto_matching(conn, captured_at, threshold=90):
+def run_auto_matching(conn, captured_at, threshold=90, event_id=None):
     """Persist only unique, reciprocal, high-confidence live match pairs."""
     tables = {
         row[0] for row in conn.execute(
@@ -171,10 +171,17 @@ def run_auto_matching(conn, captured_at, threshold=90):
     if not required.issubset(tables):
         return {"created": 0, "candidates": 0, "ambiguous": 0}
 
-    iddaa_rows = conn.execute(
-        """SELECT event_id, date, time, league, home, away, last_score, minute
-           FROM matches WHERE active=1 AND COALESCE(event_id, '')<>''"""
-    ).fetchall()
+    if event_id is None:
+        iddaa_rows = conn.execute(
+            """SELECT event_id, date, time, league, home, away, last_score, minute
+               FROM matches WHERE active=1 AND COALESCE(event_id, '')<>''"""
+        ).fetchall()
+    else:
+        iddaa_rows = conn.execute(
+            """SELECT event_id, date, time, league, home, away, last_score, minute
+               FROM matches WHERE active=1 AND event_id=?""",
+            (str(event_id),),
+        ).fetchall()
     sr_rows = conn.execute(
         """SELECT match_id, home_team, away_team, tournament, match_status,
                   home_score, away_score, played_seconds, metadata_json
