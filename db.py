@@ -306,6 +306,88 @@ def insert_alarm_fired(conn, event):
     )
 
 
+def get_match_history(conn, match_key, snapshot_limit=500):
+    """Bir maçın SQLite dakika slotlarını ve zaman damgalı oran geçmişini döndür."""
+    match = conn.execute(
+        """
+        SELECT id, match_key, event_id, date, time, league,
+               home, away, last_score, minute, active,
+               first_seen, last_seen
+        FROM matches
+        WHERE match_key=?
+        LIMIT 1
+        """,
+        (str(match_key),),
+    ).fetchone()
+    if match is None:
+        return None
+
+    match_id = match["id"]
+    slot_rows = conn.execute(
+        """
+        SELECT minute_key, ts, minute_display, sk, odds_json, updated_at
+        FROM minute_slots
+        WHERE match_id=?
+        ORDER BY id ASC
+        """,
+        (match_id,),
+    ).fetchall()
+
+    minute_slots = []
+    for row in slot_rows:
+        try:
+            odds = json.loads(row["odds_json"] or "{}")
+            if not isinstance(odds, dict):
+                odds = {}
+        except (TypeError, ValueError):
+            odds = {}
+        minute_slots.append({
+            "minute_key": row["minute_key"],
+            "ts": row["ts"] or "",
+            "minute_display": row["minute_display"] or "",
+            "sk": row["sk"] or "",
+            "odds": odds,
+            "updated_at": row["updated_at"] or "",
+        })
+
+    try:
+        snapshot_limit = max(1, min(2000, int(snapshot_limit)))
+    except (TypeError, ValueError, OverflowError):
+        snapshot_limit = 500
+
+    snapshot_rows = conn.execute(
+        """
+        SELECT captured_at, minute_key, score, odds_json
+        FROM odds_snapshots
+        WHERE match_id=?
+        ORDER BY captured_at DESC, id DESC
+        LIMIT ?
+        """,
+        (match_id, snapshot_limit),
+    ).fetchall()
+
+    snapshots = []
+    for row in reversed(snapshot_rows):
+        try:
+            odds = json.loads(row["odds_json"] or "{}")
+            if not isinstance(odds, dict):
+                odds = {}
+        except (TypeError, ValueError):
+            odds = {}
+        snapshots.append({
+            "captured_at": row["captured_at"],
+            "minute_key": row["minute_key"] or "",
+            "score": row["score"] or "",
+            "odds": odds,
+        })
+
+    return {
+        "match": dict(match),
+        "minute_slots": minute_slots,
+        "snapshots": snapshots,
+    }
+
+
 # =========================================================
 # MIGRATION: JSON -> SQLite
 # =========================================================
