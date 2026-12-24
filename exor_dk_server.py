@@ -1138,16 +1138,21 @@ function renderSimilarPanel(){
     const rawPct=Number(option.pct);
     const barWidth=option.pct===null||option.pct===undefined||!Number.isFinite(rawPct)?0:Math.max(0,Math.min(100,rawPct));
     const barColor=probabilityColors[probabilityColorIndex++%probabilityColors.length];
+    const intervalText=option.ci95_low===null||option.ci95_low===undefined
+     ?'GA: veri yok'
+     :'%95 GA: %'+esc(option.ci95_low)+'–%'+esc(option.ci95_high);
     return '<div class="similar-prob-option"><span class="similar-prob-option-label">'+esc(option.label)+'</span>'+
      '<b>'+(option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+'</b>'+
-     '<small>'+esc(option.count)+'/'+esc(probabilities.sample_count||0)+'</small>'+
+     '<small>'+esc(option.count)+'/'+esc(probabilities.sample_count||0)+' · '+intervalText+'</small>'+
      '<div class="similar-prob-track"><span class="similar-prob-fill color-'+barColor+'" style="width:'+barWidth+'%"></span></div></div>';
    }).join('')+'</div></div>'
   ).join('');
+  const sampleReliability=probabilities.sample_reliability||{label:'Değerlendirilemedi',description:'Örneklem bilgisi bulunamadı.'};
   const probabilityBlock='<div class="similar-probability-wrap">'+
    '<div class="similar-probability-heading">Tarihsel sonuç yüzdeleri · '+esc(probabilities.sample_count||0)+' filtrelenmiş maç</div>'+
+   '<div class="similar-note"><b>'+esc(sampleReliability.label)+'</b> · '+esc(sampleReliability.description)+'</div>'+
    '<div class="similar-probabilities">'+probabilityCards+'</div>'+
-   '<div class="similar-note">Yüzdeler yalnızca filtrelenen maçların doğrulanmış final skorlarından hesaplanır.</div></div>';
+   '<div class="similar-note">Her seçeneğin %95 güven aralığı Wilson yöntemiyle hesaplanır. Aralık, tarihsel frekans tahminindeki belirsizliği gösterir; gelecek maç için garanti veya tahmin aralığı değildir.</div></div>';
   const movementLabel=(movement,selectedMarkets)=>{
    const values=movement&&movement.markets||{};
    const parts=(selectedMarkets||[]).map(market=>{
