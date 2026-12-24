@@ -772,6 +772,12 @@ def test_filter_url_supports_browser_history_navigation():
     assert 'function onSearchInput()' in srv.HTML_PAGE
 
 
+def test_csv_filter_query_header_preserves_original_search_case():
+    assert srv.csv_filter_query_header("  ARSENAL  ") == "ARSENAL"
+    assert srv.csv_filter_query_header("İstanbul") == "%C4%B0stanbul"
+    assert srv.csv_filter_query_header("") == ""
+
+
 def test_csv_export_client_verifies_server_filter_flags():
     assert "X-EXOR-Filter-Hide-Ended" in srv.HTML_PAGE
     assert "X-EXOR-Filter-Only-Goal" in srv.HTML_PAGE
