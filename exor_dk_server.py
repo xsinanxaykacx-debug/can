@@ -2610,11 +2610,13 @@ def _handle_ws_frame(payload):
 
     records = list(unique_records.items())
 
-    unique_odds_records = {}
-    for event_id, odds in odds_records:
-        if event_id and odds:
-            unique_odds_records[str(event_id)] = odds
-    odds_records = list(unique_odds_records.items())
+    # Preserve every frame in arrival order: several distinct odds updates can
+    # be concatenated into one WebSocket payload during the same minute.
+    odds_records = [
+        (str(event_id), odds)
+        for event_id, odds in odds_records
+        if event_id and odds
+    ]
 
     now = datetime.now().isoformat(timespec="seconds")
     if records:
@@ -3433,7 +3435,10 @@ def _append_ws_odds(slot, odds, captured_at):
         value = fmt_odd(raw_value)
         if not value:
             continue
-        series = history.setdefault(market, [])
+        series = history.get(market)
+        if not isinstance(series, list):
+            series = []
+            history[market] = series
         previous = series[-1].get("value") if series and isinstance(series[-1], dict) else (
             series[-1] if series else None
         )
