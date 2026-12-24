@@ -2892,29 +2892,9 @@ def websocket_capture_loop():
                     browser = p.chromium.launch(headless=WS_HEADLESS)
                     context = browser.new_context()
                     page = context.new_page()
-                    connection_closed = threading.Event()
-
-                    def on_websocket(ws):
-                        connected_at = datetime.now().isoformat(timespec="seconds")
-                        _ws_status_update(
-                            state="connected",
-                            connected_at=connected_at,
-                            websocket_url=str(ws.url),
-                            last_error="",
-                            reconnect_attempt=0
-                        )
-                        print(f"[WS BAĞLANTI] {ws.url}")
-                        ws.on("framereceived", _handle_ws_frame)
-                        ws.on(
-                            "close",
-                            lambda: (
-                                print(f"[WS KAPANDI] {ws.url}"),
-                                _ws_status_update(state="reconnecting"),
-                                connection_closed.set()
-                            )
-                        )
-
-                    page.on("websocket", on_websocket)
+                    # Bu tarayıcı oturumu yalnızca iddaa.com sayfasının
+                    # Sportradar Gismo HTTP yanıtlarını gözlemler. Ayrı SignalR
+                    # currentScore/currentOdds veri girişi bağlanmaz.
                     # Signed Sportradar URLs are observed from the live page;
                     # the expiring T token is never hardcoded or persisted.
                     page.on("response", _capture_sportradar_response)
@@ -2925,17 +2905,16 @@ def websocket_capture_loop():
                         timeout=60000
                     )
 
-                    if WS_STATUS.get("state") != "connected":
-                        _ws_status_update(state="waiting_for_socket")
+                    _ws_status_update(
+                        state="capturing_sportradar",
+                        last_error="",
+                        reconnect_attempt=0,
+                    )
                     failures = 0
-                    print("[WS] İddaa sayfası açıldı.")
-                    print("[WS] Canlı Futbol bölümüne gir.")
+                    print("[SPORTRADAR] İddaa sayfası açıldı; Gismo yanıtları dinleniyor.")
 
-                    while not WS_STOP.is_set() and not connection_closed.is_set():
+                    while not WS_STOP.is_set():
                         page.wait_for_timeout(500)
-
-                    if connection_closed.is_set() and not WS_STOP.is_set():
-                        raise RuntimeError("WebSocket bağlantısı kapandı; yeniden bağlanılacak.")
 
                 finally:
                     if context is not None:
@@ -2951,7 +2930,7 @@ def websocket_capture_loop():
                             print(f"[WS BROWSER KAPATMA HATA] {exc}")
 
             if not WS_STOP.is_set():
-                raise RuntimeError("WebSocket dinleme oturumu beklenmedik şekilde sona erdi.")
+                raise RuntimeError("Sportradar yakalama oturumu beklenmedik şekilde sona erdi.")
 
         except Exception as exc:
             if WS_STOP.is_set():
@@ -5188,6 +5167,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/start":
 
             POLL_STOP.clear()
+            start_ws_capture()
 
             with LOCK:
 
@@ -5502,6 +5482,7 @@ if __name__ == "__main__":
                     print(f"[DB TEMİZLİK HATA] {exc}")
 
         threading.Thread(target=_cleanup_loop, daemon=True).start()
+        start_ws_capture()
 
         try:
 
