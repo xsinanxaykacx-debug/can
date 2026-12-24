@@ -95,7 +95,7 @@ CONFIG = load_config()
 
 HOST = str(CONFIG.get("host") or "127.0.0.1")
 PORT = int(CONFIG.get("port") or 8766)
-DEFAULT_POLL_INTERVAL = int(CONFIG.get("poll_interval") or 50)
+DEFAULT_POLL_INTERVAL = int(CONFIG.get("poll_interval") or 15)
 WS_MINUTE_MAX_AGE_SECONDS = 120
 WS_CLOCK_SKEW_SECONDS = 30
 WS_HEADLESS = bool(CONFIG.get("ws_headless", True))
@@ -4050,8 +4050,9 @@ def ingest(events, source_label="iddaa"):
 
             parsed = extract_iddaa_markets(event)
 
-            for market, value in parsed.items():
-                slot[market] = value
+            # Tek veri girişinin her başarılı turunda yalnız değişen fiyatı
+            # aynı dakika hücresinin geçmişine ekle; son fiyat da slotta kalır.
+            _append_ws_odds(slot, parsed, now_iso)
 
             row["snapshots"].append({
                 "slot": f"DK{minute_key}",
