@@ -353,7 +353,15 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
     inactive_id = db.upsert_match(conn, inactive_scored, "2026-12-19T10:00:00")
     db.upsert_minute_slot(conn, inactive_id, "65", target_slot, "2026-12-19T10:00:00")
 
-    # Aktif maç ve skoru olmayan pasif maç aday havuzuna girmemeli.
+    # status=ended tek başına yeterlidir; active=1 olsa da geçmişe alınır.
+    ended_active = {
+        **_sample_row(), "home": "Ended", "away": "Still Active",
+        "last_score": "1-0", "status": "ended", "active": True,
+    }
+    ended_active_id = db.upsert_match(conn, ended_active, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, ended_active_id, "65", target_slot, "2026-12-19T10:00:00")
+
+    # active=1 ve ended olmayan maç aday havuzuna girmemeli.
     active_unfinished = {
         **_sample_row(), "home": "Still", "away": "Live",
         "last_score": "0-0", "status": "", "active": True,
@@ -373,11 +381,11 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
         conn, target_key, "65", target_slot, tolerance=0.05,
         target_score=target_slot["SK"],
     )
-    assert result["summary"]["count"] == 2
-    assert result["summary"]["exact_count"] == 1
+    assert result["summary"]["count"] == 3
+    assert result["summary"]["exact_count"] == 2
     assert result["summary"]["similar_count"] == 1
     by_home = {item["home"]: item for item in result["matches"]}
-    assert set(by_home) == {"Historical", "Unknown"}
+    assert set(by_home) == {"Historical", "Unknown", "Ended"}
     match = by_home["Historical"]
     assert match["minute_score"] == "0-0"
     assert match["final_score"] == "2-1"
