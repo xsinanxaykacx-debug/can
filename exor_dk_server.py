@@ -3300,6 +3300,12 @@ def _previous_minute_slot(row, minute_key):
     return previous_key, dk_map.get(previous_key)
 
 
+def _clear_current_minute_market_odds(slot):
+    """Remove stale odds from the current minute before applying this poll."""
+    for market in MARKETS:
+        slot.pop(market, None)
+
+
 def _seed_minute_slot(row, minute_key, timestamp):
     dk_map = row.setdefault("dk", {})
     slot = dk_map.setdefault(minute_key, {"ts": timestamp})
@@ -3307,10 +3313,11 @@ def _seed_minute_slot(row, minute_key, timestamp):
     previous_key, previous = _previous_minute_slot(row, minute_key)
 
     if isinstance(previous, dict):
-        for field in ["SK"] + MARKETS:
-            value = previous.get(field)
-            if value not in (None, ""):
-                slot.setdefault(field, value)
+        # Current minute receives only odds present in the current source poll.
+        # Carry-forward is reserved for minute gaps that were not observed.
+        value = previous.get("SK")
+        if value not in (None, ""):
+            slot.setdefault("SK", value)
 
         missing_keys = []
         previous_text = str(previous_key or "")
@@ -3731,6 +3738,7 @@ def ingest(events, source_label="iddaa"):
                 continue
             row["minute"] = minute_key
             slot = _seed_minute_slot(row, minute_key, now_hhmm)
+            _clear_current_minute_market_odds(slot)
             slot["MIN"] = _minute_display(minute_key)
 
             score = _extract_live_score(event)
