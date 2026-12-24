@@ -612,6 +612,76 @@ def _historical_result_probabilities(candidates):
         "markets": markets,
     }
 
+
+def _next_goal_window_statistics(candidates):
+    """Her pencere için gözlemlenebilir maçları kullanarak gol frekansı ve Wilson GA hesapla."""
+    import math
+
+    def reliability(sample_count):
+        if sample_count == 0:
+            return {"level": "veri_yok", "label": "Veri yok",
+                    "description": "Bu zaman penceresi için yeterli gözlem yok."}
+        if sample_count < 10:
+            return {"level": "very_low", "label": "Çok sınırlı örneklem",
+                    "description": "Sonuç çok az gözlemlenebilir tarihsel maça dayanıyor."}
+        if sample_count < 30:
+            return {"level": "low", "label": "Sınırlı örneklem",
+                    "description": "Sonuç temkinli yorumlanmalı."}
+        if sample_count < 100:
+            return {"level": "moderate", "label": "Orta büyüklükte örneklem",
+                    "description": "Belirsizlik sürer; sonuç kesin tahmin değildir."}
+        return {"level": "larger", "label": "Daha geniş örneklem",
+                "description": "Örneklem daha geniştir; gelecek sonucu garanti etmez."}
+
+    def wilson_interval(successes, total):
+        if total <= 0:
+            return None, None
+        z = 1.959963984540054
+        p = successes / total
+        z2 = z * z
+        denominator = 1 + z2 / total
+        center = (p + z2 / (2 * total)) / denominator
+        margin = (z * math.sqrt((p * (1 - p) / total) +
+                                (z2 / (4 * total * total)))) / denominator
+        return (
+            round(max(0.0, (center - margin) * 100), 1),
+            round(min(100.0, (center + margin) * 100), 1),
+        )
+
+    result = {}
+    for window in (5, 10, 15):
+        observed = []
+        for item in candidates:
+            delta = item.get("next_goal_delta")
+            observation = item.get("next_goal_observation")
+            if delta is not None:
+                try:
+                    delta = int(delta)
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if delta <= 0:
+                    continue
+                observed.append(0 < delta <= window)
+            elif observation == "no_goal":
+                # Final skor, eşleşen dakika skoruyla aynı: maç boyunca yeni gol yok.
+                observed.append(False)
+            # "unknown": sonraki gol var, ancak dakika kaydı eksik olduğu için
+            # pencere içine mi dışına mı düştüğü doğrulanamıyor; paydaya alınmaz.
+
+        successes = sum(observed)
+        sample_count = len(observed)
+        low, high = wilson_interval(successes, sample_count)
+        result[window] = {
+            "goal_count": successes,
+            "sample_count": sample_count,
+            "pct": round(successes * 100 / sample_count, 1) if sample_count else None,
+            "ci95_low": low,
+            "ci95_high": high,
+            "sample_reliability": reliability(sample_count),
+        }
+    return result
+
+
 def _movement_similarity(target_movement, historical_movement, markets):
     """İki maçın seçili marketlerdeki 5 dakikalık oran hareketini puanla."""
     import math
@@ -792,6 +862,10 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         if next_goal_minute is not None:
             next_number = _minute_number(next_goal_minute)
             next_goal_delta = next_number - historical_minute
+        next_goal_observation = (
+            "goal_recorded" if next_goal_delta is not None else
+            "no_goal" if final_total == minute_total else "unknown"
+        )
 
         home_goals, away_goals = final_score
         outcome = "1" if home_goals > away_goals else ("X" if home_goals == away_goals else "2")
@@ -831,6 +905,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "goal_after_minute": goal_after,
             "next_goal_minute": next_goal_minute,
             "next_goal_delta": next_goal_delta,
+            "next_goal_observation": next_goal_observation,
         }
         current = best_by_match.get(row["id"])
         rank = (
@@ -854,17 +929,18 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
 
     outcomes = {"1": 0, "X": 0, "2": 0}
     goal_after_count = 0
-    next_goal_windows = {5: 0, 10: 0, 15: 0}
-    next_goal_known = 0
+    next_goal_window_stats = _next_goal_window_statistics(candidates)
+    next_goal_windows = {
+        window: stats["goal_count"]
+        for window, stats in next_goal_window_stats.items()
+    }
+    next_goal_known = sum(
+        1 for item in candidates if item["next_goal_delta"] is not None
+    )
     for item in candidates:
         outcomes[item["outcome"]] += 1
         if item["goal_after_minute"]:
             goal_after_count += 1
-        if item["next_goal_delta"] is not None:
-            next_goal_known += 1
-            for window in next_goal_windows:
-                if 0 < item["next_goal_delta"] <= window:
-                    next_goal_windows[window] += 1
 
     count = len(candidates)
     return {
@@ -884,6 +960,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "outcomes": outcomes,
             "next_goal_known": next_goal_known,
             "next_goal_windows": next_goal_windows,
+            "next_goal_window_stats": next_goal_window_stats,
             "historical_probabilities": _historical_result_probabilities(candidates),
         },
         "message": "" if candidates else "Girilen dakika aralığı ve oran koşullarında tamamlanmış eşleşme bulunamadı.",
