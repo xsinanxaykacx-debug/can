@@ -1089,7 +1089,7 @@ def test_fetch_iddaa_live_uses_one_match_feed_and_keeps_sportradar_id(monkeypatc
 
     event_urls = [url for url in calls if "/sportsbook/events" in url]
     assert event_urls == [
-        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0"
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0"
     ]
     assert len(events) == 1
     assert events[0]["event_id"] == "3478537"
