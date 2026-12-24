@@ -290,3 +290,93 @@ def test_get_match_history_returns_minute_slots_and_snapshots(conn):
 
 def test_get_match_history_missing_match_returns_none(conn):
     assert db.get_match_history(conn, "missing|match|key") is None
+
+
+# =========================================================
+# Benzer canlı maç analizi
+# =========================================================
+
+def test_match_status_is_persisted_and_can_be_updated(conn):
+    row = {**_sample_row(), "status": "ended", "active": False}
+    mid = db.upsert_match(conn, row, "2026-12-19T12:00:00")
+    saved = conn.execute(
+        "SELECT status, active FROM matches WHERE id=?", (mid,)
+    ).fetchone()
+    assert saved["status"] == "ended"
+    assert saved["active"] == 0
+
+
+def test_get_match_minute_slot_returns_saved_odds(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, mid, "65", row["dk"]["65"], "2026-12-19T10:00:00")
+
+    key = row["date"] + "|" + row["time"] + "|" + row["home"] + "|" + row["away"]
+    slot = db.get_match_minute_slot(conn, key, "65")
+    assert slot is not None
+    assert slot["sk"] == "1-0"
+    assert slot["odds"]["MS1"] == "2,50"
+    assert db.get_match_minute_slot(conn, key, "66") is None
+
+
+def test_find_similar_live_matches_uses_only_completed_same_minute_matches(conn):
+    target = {
+        **_sample_row(), "home": "Target", "away": "Match",
+        "status": "", "active": True,
+    }
+    target_id = db.upsert_match(conn, target, "2026-12-19T10:00:00")
+    target_slot = {
+        "SK": "0-0", "MIN": "65'", "MS1": "2,50", "MSX": "3,35",
+        "MS2": "2,80", "KGV": "1,90",
+    }
+    db.upsert_minute_slot(conn, target_id, "65", target_slot, "2026-12-19T10:00:00")
+
+    completed = {
+        **_sample_row(), "home": "Historical", "away": "Completed",
+        "last_score": "2-1", "status": "ended", "active": False,
+    }
+    completed_id = db.upsert_match(conn, completed, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, completed_id, "65", {
+        "SK": "0-0", "MIN": "65'", "MS1": "2,51", "MSX": "3,34",
+        "MS2": "2,81", "KGV": "1,91",
+    }, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, completed_id, "70", {
+        "SK": "1-0", "MIN": "70'", "MS1": "2,20",
+    }, "2026-12-19T10:05:00")
+
+    inactive_but_not_confirmed = {
+        **_sample_row(), "home": "Unknown", "away": "Status",
+        "last_score": "0-0", "status": "", "active": False,
+    }
+    unknown_id = db.upsert_match(conn, inactive_but_not_confirmed, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, unknown_id, "65", target_slot, "2026-12-19T10:00:00")
+
+    target_key = target["date"] + "|" + target["time"] + "|" + target["home"] + "|" + target["away"]
+    result = db.find_similar_live_matches(
+        conn, target_key, "65", target_slot, tolerance=0.05
+    )
+    assert result["summary"]["count"] == 1
+    assert result["summary"]["exact_count"] == 0
+    assert result["summary"]["similar_count"] == 1
+    match = result["matches"][0]
+    assert match["home"] == "Historical"
+    assert match["minute_score"] == "0-0"
+    assert match["final_score"] == "2-1"
+    assert match["outcome"] == "1"
+    assert match["goal_after_minute"] is True
+    assert match["next_goal_minute"] == "70"
+
+
+def test_find_similar_live_matches_rejects_insufficient_markets_and_bad_tolerance(conn):
+    result = db.find_similar_live_matches(
+        conn, "some-key", "65", {"MS1": "2,00", "MSX": "3,00"},
+        tolerance=0.05,
+    )
+    assert result["matches"] == []
+    assert "en az 3" in result["message"]
+    with pytest.raises(ValueError):
+        db.find_similar_live_matches(
+            conn, "some-key", "65",
+            {"MS1": "2,00", "MSX": "3,00", "MS2": "4,00"},
+            tolerance=1.0,
+        )
