@@ -68,7 +68,7 @@ def test_match_is_not_ended_until_three_complete_iddaa_feed_misses(isolated_stat
     paths = isolated_state
     target = _event("target-1", "Target Home", "Target Away")
     other = _event("other-1", "Other Home", "Other Away")
-    key = "2026-12-23|21:00|Target Home|Target Away"
+    key = "target-1"
 
     srv.ingest([target], source_label="iddaa")
     assert srv.MATRIX[key]["active"] is True
@@ -99,7 +99,7 @@ def test_match_is_not_ended_until_three_complete_iddaa_feed_misses(isolated_stat
 def test_reappearing_match_resets_missing_counter_and_stays_active(isolated_state):
     target = _event("target-2", "Target Home", "Target Away")
     other = _event("other-2", "Other Home", "Other Away")
-    key = "2026-12-23|21:00|Target Home|Target Away"
+    key = "target-2"
 
     srv.ingest([target], source_label="iddaa")
     srv.ingest([other], source_label="iddaa")
@@ -114,7 +114,7 @@ def test_reappearing_match_resets_missing_counter_and_stays_active(isolated_stat
 def test_custom_url_feed_does_not_advance_authoritative_missing_counter(isolated_state):
     target = _event("target-3", "Target Home", "Target Away")
     other = _event("other-3", "Other Home", "Other Away")
-    key = "2026-12-23|21:00|Target Home|Target Away"
+    key = "target-3"
 
     srv.ingest([target], source_label="iddaa")
     srv.ingest([other], source_label="url")
