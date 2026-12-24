@@ -3958,14 +3958,20 @@ def ingest(events, source_label="iddaa"):
             )
 
             event_id = str(event.get("event_id") or event.get("id") or "").strip()
-            # Maçın anahtarı sağlayıcı kimliğidir; saat/takım yazımı değişince
-            # aynı maç için ikinci MATRIX satırı açılmaz.
+            sportradar_match_id = str(event.get("sportradar_match_id") or "").strip()
+            # Önce İddaa event ID, sonra aynı maçın sabit Sportradar ID'siyle
+            # mevcut satırı bul. Kimliklerden biri değişse de ikinci satır açma.
             key = next(
                 (
                     existing_key for existing_key, existing_row in MATRIX.items()
-                    if event_id and str(existing_row.get("event_id") or "") == event_id
+                    if (
+                        event_id and str(existing_row.get("event_id") or "") == event_id
+                    ) or (
+                        sportradar_match_id
+                        and str(existing_row.get("sportradar_match_id") or "") == sportradar_match_id
+                    )
                 ),
-                event_id or f"{date}|{time_s}|{home}|{away}",
+                event_id or sportradar_match_id or f"{date}|{time_s}|{home}|{away}",
             )
             seen_keys.add(key)
 
