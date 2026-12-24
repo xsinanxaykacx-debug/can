@@ -1037,7 +1037,7 @@ async function runSimilarMatches(){
  DETAIL_SIMILAR=null;DETAIL_SIMILAR_ERROR='';DETAIL_SIMILAR_LOADING=true;DETAIL_SIMILAR_KEY=key;
  renderSimilarPanel();
  try{
-  const params=new URLSearchParams({key:key,minute:minute,tolerance:tolerance,markets:markets.join(',')});
+  const params=new URLSearchParams({key:key,minute:minute,tolerance:tolerance,markets:markets.join('|')});
   const response=await fetch('/api/similar-matches?'+params.toString());
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
@@ -1204,7 +1204,7 @@ function renderDetail(){
  const currentMinute=minuteSelect.value;
  const comparable=keys.filter(k=>{
   const slot=dk[k]||{};
-  return COLS.slice(1).filter(m=>toNum(slot[m])!==null).length>=3;
+  return COLS.slice(1).filter(m=>toNum(slot[m])!==null).length>=1;
  });
  minuteSelect.innerHTML=comparable.map(k=>'<option value="'+esc(k)+'">DK'+esc(k)+'</option>').join('')
   ||'<option value="">Yeterli oran verisi yok</option>';
@@ -4127,7 +4127,7 @@ class Handler(BaseHTTPRequestHandler):
             minute_key = (query.get("minute") or [""])[0].strip()
             tolerance_raw = (query.get("tolerance") or ["0.05"])[0].strip()
             market_keys = [
-                item.strip() for item in (query.get("markets") or [""])[0].split(",")
+                item.strip() for item in (query.get("markets") or [""])[0].split("|")
                 if item.strip()
             ]
             if not match_key or len(match_key) > 512 or not minute_key:
