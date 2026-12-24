@@ -439,9 +439,12 @@ tbody tr.has-alarm .c0{
 .similar-prob-option b{font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
 .similar-prob-option small{font-size:9px;color:var(--mut);white-space:nowrap;text-align:right}
 .similar-prob-track{grid-column:1/-1;height:5px;border-radius:99px;background:#273244;overflow:hidden}
-.similar-prob-fill{display:block;height:100%;width:0;border-radius:99px;transition:width .25s ease;background:#38bdf8}
-.similar-prob-option:nth-child(2) .similar-prob-fill{background:#a78bfa}
-.similar-prob-option:nth-child(3) .similar-prob-fill{background:#f59e0b}
+.similar-prob-fill{display:block;height:100%;width:0;border-radius:99px;transition:width .25s ease}
+.similar-prob-fill.color-green{background:#22c55e}
+.similar-prob-fill.color-yellow{background:#eab308}
+.similar-prob-fill.color-red{background:#ef4444}
+.similar-prob-fill.color-blue{background:#3b82f6}
+.similar-prob-fill.color-orange{background:#f97316}
 @media(min-width:900px){.similar-probabilities{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .similar-stat{background:#0b1019;border:1px solid var(--line);border-radius:7px;padding:7px}
@@ -1121,15 +1124,18 @@ function renderSimilarPanel(){
   ];
   const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
   const probabilities=summary.historical_probabilities||{};
+  const probabilityColors=['green','yellow','red','blue','orange'];
+  let probabilityColorIndex=0;
   const probabilityCards=(probabilities.markets||[]).map(market=>
    '<div class="similar-prob-card"><div class="similar-prob-card-title">'+esc(market.label)+'</div>'+
    '<div class="similar-prob-options">'+(market.options||[]).map(option=>{
     const rawPct=Number(option.pct);
     const barWidth=option.pct===null||option.pct===undefined||!Number.isFinite(rawPct)?0:Math.max(0,Math.min(100,rawPct));
+    const barColor=probabilityColors[probabilityColorIndex++%probabilityColors.length];
     return '<div class="similar-prob-option"><span class="similar-prob-option-label">'+esc(option.label)+'</span>'+
      '<b>'+(option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+'</b>'+
      '<small>'+esc(option.count)+'/'+esc(probabilities.sample_count||0)+'</small>'+
-     '<div class="similar-prob-track"><span class="similar-prob-fill" style="width:'+barWidth+'%"></span></div></div>';
+     '<div class="similar-prob-track"><span class="similar-prob-fill color-'+barColor+'" style="width:'+barWidth+'%"></span></div></div>';
    }).join('')+'</div></div>'
   ).join('');
   const probabilityBlock='<div class="similar-probability-wrap">'+
