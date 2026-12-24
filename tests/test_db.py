@@ -380,3 +380,29 @@ def test_find_similar_live_matches_rejects_insufficient_markets_and_bad_toleranc
             {"MS1": "2,00", "MSX": "3,00", "MS2": "4,00"},
             tolerance=1.0,
         )
+
+
+def test_connect_adds_status_column_to_existing_database(tmp_path):
+    import sqlite3
+
+    db.close_all()
+    path = str(tmp_path / "legacy.db")
+    legacy = sqlite3.connect(path)
+    legacy.execute("""
+        CREATE TABLE matches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            match_key TEXT UNIQUE NOT NULL,
+            event_id TEXT, date TEXT, time TEXT, league TEXT,
+            home TEXT, away TEXT, last_score TEXT, minute TEXT,
+            active INTEGER DEFAULT 1, first_seen TEXT, last_seen TEXT
+        )
+    """)
+    legacy.commit()
+    legacy.close()
+
+    conn = db.connect(path)
+    columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(matches)").fetchall()
+    }
+    assert "status" in columns
+    db.close_all()
