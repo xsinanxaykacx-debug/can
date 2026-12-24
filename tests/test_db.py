@@ -120,6 +120,36 @@ def test_matches_event_id_has_partial_unique_index(conn):
         )
 
 
+def test_upsert_match_uses_sportradar_id_as_same_canonical_record(conn):
+    first = {
+        **_sample_row(),
+        "sportradar_match_id": "77872558",
+    }
+    first_id = db.upsert_match(conn, first, "2026-12-19T10:00:00")
+
+    # Aynı Sportradar karşılaşması yeni bir event_id ile tekrar gelirse
+    # ikinci maç satırı açılmaz; mevcut canonical satır güncellenir.
+    changed = {
+        **first,
+        "event_id": "456",
+        "time": "17:02",
+        "last_score": "2-1",
+    }
+    second_id = db.upsert_match(conn, changed, "2026-12-19T10:02:00")
+
+    assert second_id == first_id
+    assert conn.execute(
+        "SELECT COUNT(*) FROM matches WHERE sportradar_match_id='77872558'"
+    ).fetchone()[0] == 1
+    saved = conn.execute(
+        "SELECT event_id, sportradar_match_id, last_score FROM matches WHERE id=?",
+        (first_id,),
+    ).fetchone()
+    assert saved["event_id"] == "456"
+    assert saved["sportradar_match_id"] == "77872558"
+    assert saved["last_score"] == "2-1"
+
+
 def test_upsert_minute_slot_insert_then_update(conn):
     row = _sample_row()
     mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
