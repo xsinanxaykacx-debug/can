@@ -222,6 +222,18 @@ def upsert_match(conn, row, now_iso):
     return cur.lastrowid
 
 
+def mark_finished_event_ids(conn, event_ids):
+    """Yalnızca terminal WebSocket işareti bulunan maçları tamamlandı olarak işaretle."""
+    updated = 0
+    for event_id in set(str(value) for value in (event_ids or []) if value):
+        cur = conn.execute(
+            "UPDATE matches SET status='ended', active=0 WHERE event_id=?",
+            (event_id,),
+        )
+        updated += max(0, cur.rowcount)
+    return updated
+
+
 def mark_inactive_except(conn, seen_keys, now_iso):
     """seen_keys dışındaki tüm aktif maçları pasif yap."""
     rows = conn.execute(
