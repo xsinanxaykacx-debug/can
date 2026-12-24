@@ -467,6 +467,53 @@ def get_match_minute_slot(conn, match_key, minute_key):
     }
 
 
+def _historical_result_probabilities(candidates):
+    """Filtrelenmiş tarihsel maçların final skorlarından sonuç frekanslarını hesapla."""
+    count = len(candidates)
+    groups = [
+        ("MS", "Maç Sonucu", [
+            ("1", "1", lambda h, a, total: h > a),
+            ("X", "X", lambda h, a, total: h == a),
+            ("2", "2", lambda h, a, total: h < a),
+        ]),
+        ("KG", "Karşılıklı Gol", [
+            ("KGV", "VAR", lambda h, a, total: h > 0 and a > 0),
+            ("KGY", "YOK", lambda h, a, total: h == 0 or a == 0),
+        ]),
+    ]
+    for threshold in (0.5, 1.5, 2.5, 3.5):
+        key = str(threshold).replace(".", ",")
+        groups.append((
+            key, f"{key} Gol",
+            [
+                (f"{key}A", "ALT", lambda h, a, total, t=threshold: total < t),
+                (f"{key}Ü", "ÜST", lambda h, a, total, t=threshold: total > t),
+            ],
+        ))
+
+    markets = []
+    for key, label, options in groups:
+        values = []
+        for option_key, option_label, predicate in options:
+            matched = 0
+            for item in candidates:
+                score = _parse_score_pair(item.get("final_score"))
+                if score is None:
+                    continue
+                home_goals, away_goals = score
+                if predicate(home_goals, away_goals, home_goals + away_goals):
+                    matched += 1
+            values.append({
+                "key": option_key,
+                "label": option_label,
+                "count": matched,
+                "pct": round(matched * 100 / count, 1) if count else None,
+            })
+        markets.append({"key": key, "label": label, "options": values})
+
+    return {"sample_count": count, "markets": markets}
+
+
 def find_similar_live_matches(conn, match_key, minute_key, target_odds,
                               tolerance=0.05, limit=100, market_keys=None,
                               min_minute=None, max_minute=None, target_score=None):
@@ -519,7 +566,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "minute": minute_key, "min_minute": min_minute, "max_minute": max_minute,
             "tolerance": tolerance, "target_markets": 0,
             "selected_markets": selected_markets, "matches": [],
-            "summary": {"count": 0, "exact_count": 0, "similar_count": 0},
+            "summary": {"count": 0, "exact_count": 0, "similar_count": 0,\n                        "historical_probabilities": _historical_result_probabilities([])},
             "message": "Seçilen marketlerde bu dakika için geçerli oran kaydı bulunamadı.",
         }
 
@@ -663,7 +710,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "goal_after_pct": round(goal_after_count * 100 / count, 1) if count else 0,
             "outcomes": outcomes,
             "next_goal_known": next_goal_known,
-            "next_goal_windows": next_goal_windows,
+            "next_goal_windows": next_goal_windows,\n            "historical_probabilities": _historical_result_probabilities(candidates),
         },
         "message": "" if candidates else "Girilen dakika aralığı ve oran koşullarında tamamlanmış eşleşme bulunamadı.",
     }
