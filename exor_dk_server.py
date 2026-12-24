@@ -1119,11 +1119,15 @@ function renderSimilarPanel(){
  if(!data){output.textContent='Marketleri ve dakikayı seçip arama başlat.';rangeOutput.textContent='Min DK ve Max DK değerlerini elle girip arama başlat.';return;}
  const renderResult=(container,result,isRange)=>{
   const summary=result.summary||{}, outcomes=summary.outcomes||{}, matches=result.matches||[];
-  const pct=summary.goal_after_pct??0;
+  const goalAfterSample=Number(summary.goal_after_sample_count||0);
+  const goalAfterCount=Number(summary.goal_after_count||0);
+  const goalAfterValue=goalAfterSample>0
+   ?goalAfterCount+'/'+goalAfterSample+' · %'+summary.goal_after_pct
+   :'— · Veri yok';
   const cards=[
    ['Eşleşme',summary.count||0],['Tam eşleşme',summary.exact_count||0],
    ['Yakın eşleşme',summary.similar_count||0],
-   ['Sonraki dakikalarda gol',(summary.goal_after_count||0)+' ('+pct+'%)'],
+   ['Sonraki dakikalarda gol',goalAfterValue],
    ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0]
   ];
   const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
