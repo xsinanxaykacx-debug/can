@@ -427,6 +427,34 @@ def _numeric_odds(value):
     return number if number > 0 and number < float("inf") else None
 
 
+def get_match_minute_slot(conn, match_key, minute_key):
+    """Bir maçın seçilen dakika slotunu ve oranlarını döndür."""
+    row = conn.execute(
+        """
+        SELECT ms.minute_key, ms.ts, ms.minute_display, ms.sk, ms.odds_json
+        FROM minute_slots ms
+        JOIN matches m ON m.id = ms.match_id
+        WHERE m.match_key=? AND ms.minute_key=?
+        LIMIT 1
+        """,
+        (str(match_key), str(minute_key)),
+    ).fetchone()
+    if row is None:
+        return None
+    try:
+        odds = json.loads(row["odds_json"] or "{}")
+    except (TypeError, ValueError):
+        odds = {}
+    if not isinstance(odds, dict):
+        odds = {}
+    return {
+        "minute_key": row["minute_key"],
+        "minute_display": row["minute_display"] or "",
+        "sk": row["sk"] or "",
+        "odds": odds,
+    }
+
+
 def find_similar_live_matches(conn, match_key, minute_key, target_odds,
                               tolerance=0.05, limit=100):
     """Aynı dakikadaki oran vektörüne benzeyen tamamlanmış CANORAN maçlarını bul."""
