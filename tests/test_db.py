@@ -401,6 +401,55 @@ def test_find_similar_live_matches_accepts_user_selected_market_count_and_bad_to
         )
 
 
+
+def test_find_similar_live_matches_uses_manual_minute_range_and_deduplicates(conn):
+    target = {
+        **_sample_row(), "home": "Target", "away": "Live",
+        "status": "", "active": True,
+    }
+    target_id = db.upsert_match(conn, target, "2026-12-19T10:00:00")
+    target_slot = {"SK": "0-0", "MS1": "2.50"}
+    db.upsert_minute_slot(conn, target_id, "53", target_slot, "2026-12-19T10:00:00")
+
+    historical = {
+        **_sample_row(), "home": "Range", "away": "Candidate",
+        "last_score": "2-1", "status": "ended", "active": False,
+    }
+    historical_id = db.upsert_match(conn, historical, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, historical_id, "50", {
+        "SK": "0-0", "MS1": "2.50",
+    }, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, historical_id, "54", {
+        "SK": "0-0", "MS1": "2.50",
+    }, "2026-12-19T10:04:00")
+    db.upsert_minute_slot(conn, historical_id, "56", {
+        "SK": "1-0", "MS1": "2.20",
+    }, "2026-12-19T10:06:00")
+
+    target_key = target["date"] + "|" + target["time"] + "|" + target["home"] + "|" + target["away"]
+    result = db.find_similar_live_matches(
+        conn, target_key, "53", target_slot, tolerance=0.05,
+        market_keys=["MS1"], min_minute=50, max_minute=55,
+    )
+
+    assert result["min_minute"] == 50
+    assert result["max_minute"] == 55
+    assert result["summary"]["count"] == 1
+    match = result["matches"][0]
+    assert match["matched_minute"] == "54"
+    assert match["minute_diff"] == 1
+    assert match["next_goal_minute"] == "56"
+    assert match["next_goal_delta"] == 2
+
+
+def test_find_similar_live_matches_rejects_invalid_manual_minute_range(conn):
+    with pytest.raises(ValueError, match="Min DK"):
+        db.find_similar_live_matches(
+            conn, "some-key", "53", {"MS1": "2.50"},
+            market_keys=["MS1"], min_minute=56, max_minute=50,
+        )
+
+
 def test_connect_adds_status_column_to_existing_database(tmp_path):
     import sqlite3
 
