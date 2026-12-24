@@ -2143,6 +2143,7 @@ def _handle_ws_frame(payload):
         with LOCK:
             matrix_changed = False
             db_updates = []
+            db_finished_rows = []
 
             for event_id in finished_ids:
                 FINISHED_EVENT_IDS.add(event_id)
@@ -2153,6 +2154,7 @@ def _handle_ws_frame(payload):
                         row["status"] = "ended"
                         row["minute_source"] = "none"
                         row["missing_polls"] = 0
+                        db_finished_rows.append(dict(row))
                         matrix_changed = True
 
             for event_id, minute in records:
@@ -2217,9 +2219,11 @@ def _handle_ws_frame(payload):
                     print(f"[WS MATRIX KAYIT HATA] {exc}")
 
             # SQLite'a yansıt
-            if db_updates and HAS_DB:
+            if (db_updates or db_finished_rows) and HAS_DB:
                 conn = _db_conn()
                 if conn is not None:
+                    for finished_row in db_finished_rows:
+                        _db_sync_match(conn, finished_row, now)
                     for row, minute_key, slot in db_updates:
                         mid = _db_sync_match(conn, row, now)
                         if mid is not None:
@@ -3974,6 +3978,69 @@ class Handler(BaseHTTPRequestHandler):
                 200,
                 "text/html; charset=utf-8",
                 STATS_PAGE.encode("utf-8")
+            )
+
+        elif path == "/api/similar-matches":
+
+            query = parse_qs(urlparse(self.path).query)
+            match_key = (query.get("key") or [""])[0].strip()
+            minute_key = (query.get("minute") or [""])[0].strip()
+            tolerance_raw = (query.get("tolerance") or ["0.05"])[0].strip()
+            if not match_key or len(match_key) > 512 or not minute_key:
+                self._send(
+                    400,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "Maç anahtarı ve dakika gerekli."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+            if not HAS_DB:
+                self._send(
+                    503,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "SQLite katmanı yüklü değil."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+            conn = _db_conn()
+            if conn is None:
+                self._send(
+                    503,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "SQLite bağlantısı kurulamadı."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+            try:
+                target_slot = dbmod.get_match_minute_slot(conn, match_key, minute_key)
+                if target_slot is None:
+                    self._send(
+                        404,
+                        "application/json; charset=utf-8",
+                        json.dumps({"error": "Seçilen dakika için arşiv kaydı bulunamadı."}, ensure_ascii=False).encode("utf-8")
+                    )
+                    return
+                result = dbmod.find_similar_live_matches(
+                    conn, match_key, minute_key, target_slot["odds"],
+                    tolerance=tolerance_raw, limit=100,
+                )
+                result["target_score"] = target_slot["sk"]
+                result["target_markets_detail"] = target_slot["odds"]
+            except ValueError as exc:
+                self._send(
+                    400,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+            except Exception as exc:
+                self._send(
+                    500,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": f"Benzer maç analizi yapılamadı: {exc}"}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                json.dumps(result, ensure_ascii=False).encode("utf-8")
             )
 
         elif path == "/api/match-history":
