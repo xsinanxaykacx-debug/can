@@ -847,7 +847,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
     rows = conn.execute(
         """
         SELECT m.id, m.match_key, m.date, m.time, m.league, m.home, m.away,
-               m.last_score, ms.minute_key, ms.sk, ms.odds_json
+               m.last_score, ms.minute_key, ms.minute_num, ms.sk, ms.odds_json
         FROM matches m
         JOIN minute_slots ms ON ms.match_id = m.id
         WHERE (
