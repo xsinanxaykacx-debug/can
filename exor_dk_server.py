@@ -2696,10 +2696,7 @@ def _handle_ws_frame(payload):
 
                     if minute_key is not None:
                         timestamp = datetime.now().strftime("%H:%M")
-                        is_new_minute_slot = minute_key not in (row.get("dk") or {})
                         slot = _seed_minute_slot(row, minute_key, timestamp)
-                        if is_new_minute_slot:
-                            _clear_current_minute_market_odds(slot)
                         minute_text = _minute_display(minute_key)
 
                         if slot.get("MIN") != minute_text:
