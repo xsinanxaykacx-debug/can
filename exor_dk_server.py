@@ -4216,6 +4216,7 @@ class Handler(BaseHTTPRequestHandler):
                     tolerance=tolerance_raw, limit=100, market_keys=market_keys,
                     min_minute=min_minute_raw or None,
                     max_minute=max_minute_raw or None,
+                    target_score=target_slot["sk"],
                 )
                 result["target_score"] = target_slot["sk"]
                 result["target_markets_detail"] = target_slot["odds"]
