@@ -121,7 +121,7 @@ def test_websocket_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path)
     workbook = openpyxl.load_workbook(exported, read_only=False, data_only=True)
     try:
         sheet = workbook["Canli_DK"]
-        assert sheet.max_row == 3
+        assert sheet.max_row == 4
         assert sheet.max_column == 7 + len(srv.FIXED_MINUTE_KEYS) * (
             len([column for column in srv.DK_COLS if column != "MIN"])
         )
@@ -130,7 +130,7 @@ def test_websocket_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_path)
         market_columns = [column for column in srv.DK_COLS if column != "MIN"]
         first_column = 8 + minute_index * len(market_columns)
         minute_values = {
-            field: sheet.cell(3, first_column + index).value
+            field: sheet.cell(4, first_column + index).value
             for index, field in enumerate(market_columns)
         }
         assert minute_values["SK"] == "1-0"
