@@ -114,6 +114,7 @@ def test_export_xlsx_writes_minute_internal_odds_sequence_as_text():
         "home": "A", "away": "B", "last_score": "0-0", "minute": "65",
         "dk": {
             "65": {
+                "ts": "13:05:42",
                 "SK": "0-0", "MS1": "1,45",
                 "_odds_history": {
                     "MS1": [
@@ -130,9 +131,15 @@ def test_export_xlsx_writes_minute_internal_odds_sequence_as_text():
     srv._write_matrix_sheet(ws, [row])
     market_columns = [column for column in srv.DK_COLS if column != "MIN"]
     minute_index = srv.FIXED_MINUTE_KEYS.index("65")
-    ms1_column = 8 + minute_index * len(market_columns) + market_columns.index("MS1")
-    assert ws.cell(3, ms1_column).value == "1,42 - 1,38 - 1,45"
-    assert isinstance(ws.cell(3, ms1_column).value, str)
+    group_start = 8 + minute_index * len(market_columns)
+    ms1_column = group_start + market_columns.index("MS1")
+    assert ws.cell(1, group_start).value == "DK65"
+    assert ws.cell(2, 6).value == "Skor"
+    assert ws.cell(3, group_start).value == "13:05"
+    assert ws.cell(3, ms1_column).value == "13:05"
+    assert ws.cell(4, ms1_column).value == "1,42 - 1,38 - 1,45"
+    assert isinstance(ws.cell(4, ms1_column).value, str)
+    assert ws.freeze_panes == "H4"
     wb.close()
 
 
