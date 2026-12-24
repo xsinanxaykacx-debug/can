@@ -146,7 +146,7 @@ def test_ingest_diagnostics_distinguish_missing_minute_and_carried_minute(
     assert diagnostic["minute_status"] == "minute_missing"
 
 
-def test_websocket_frame_updates_row_minute_source_and_state_payload(
+def test_legacy_ws_frame_does_not_override_single_feed_diagnostics(
     monkeypatch, tmp_path
 ):
     _isolated_state(monkeypatch, tmp_path)
@@ -164,4 +164,5 @@ def test_websocket_frame_updates_row_minute_source_and_state_payload(
     payload = json.loads(srv.state_payload_locked())
     assert len(payload["minute_diagnostics"]) == 1
     assert payload["minute_diagnostics"][0]["event_id"] == "diag-101"
-    assert payload["minute_diagnostics"][0]["minute_status"] == "ws_fresh"
+    assert payload["minute_diagnostics"][0]["minute_status"] == "carried"
+    assert payload["minute_diagnostics"][0]["ws_reason"] == "disabled_single_feed"
