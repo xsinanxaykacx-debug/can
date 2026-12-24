@@ -6,6 +6,8 @@ a separate, explicitly testable stage.
 """
 import hashlib
 import json
+import re
+from urllib.parse import urlsplit
 
 
 SCHEMA = """
@@ -35,7 +37,6 @@ CREATE TABLE IF NOT EXISTS sportradar_stats_snapshots (
     period TEXT,
     payload_hash TEXT NOT NULL,
     payload_json TEXT NOT NULL,
-    UNIQUE(match_id, payload_hash)
 );
 CREATE INDEX IF NOT EXISTS idx_sr_stats_match_time
     ON sportradar_stats_snapshots(match_id, captured_at);
@@ -59,6 +60,14 @@ CREATE TABLE IF NOT EXISTS sportradar_events (
     first_seen_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL,
     PRIMARY KEY(match_id, event_id)
+);
+CREATE TABLE IF NOT EXISTS sportradar_feed_state (
+    feed_name TEXT PRIMARY KEY,
+    last_match_id TEXT,
+    last_http_status INTEGER,
+    last_success_at TEXT,
+    last_error TEXT NOT NULL DEFAULT '',
+    response_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_sr_events_match_time
     ON sportradar_events(match_id, event_seconds, event_time);
@@ -202,8 +211,153 @@ def normalize_timeline(payload):
 
 
 def init_schema(conn):
-    """Install Sportradar tables on the caller's existing SQLite connection."""
+    """Install Sportradar tables and migrate the early hash-unique snapshot schema."""
     conn.executescript(SCHEMA)
+    indexes = conn.execute(
+        "PRAGMA index_list(sportradar_stats_snapshots)"
+    ).fetchall()
+    has_hash_unique = any(
+        bool(row[2]) and str(row[3] or "") == "u"
+        for row in indexes
+    )
+    if has_hash_unique:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("""
+                CREATE TABLE sportradar_stats_snapshots_v2 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    match_id TEXT NOT NULL,
+                    captured_at TEXT NOT NULL,
+                    match_minute INTEGER,
+                    period TEXT,
+                    payload_hash TEXT NOT NULL,
+                    payload_json TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                INSERT INTO sportradar_stats_snapshots_v2(
+                    id, match_id, captured_at, match_minute, period,
+                    payload_hash, payload_json
+                )
+                SELECT id, match_id, captured_at, match_minute, period,
+                       payload_hash, payload_json
+                FROM sportradar_stats_snapshots
+            """)
+            conn.execute("DROP TABLE sportradar_stats_snapshots")
+            conn.execute(
+                "ALTER TABLE sportradar_stats_snapshots_v2 "
+                "RENAME TO sportradar_stats_snapshots"
+            )
+            conn.execute("""
+                CREATE INDEX idx_sr_stats_match_time
+                ON sportradar_stats_snapshots(match_id, captured_at)
+            """)
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
+def classify_feed_url(url):
+    """Return (feed, provider match id) without retaining signed query tokens."""
+    path = urlsplit(str(url or "")).path
+    match = re.search(
+        r"/(match_info|match_detailsextended|match_timelinedelta)/(\\d+)(?:/|$)",
+        path,
+    )
+    if not match:
+        return None
+    return match.group(1), match.group(2)
+
+
+def _record_feed_state(conn, feed, match_id, http_status, captured_at,
+                       error="", success=False):
+    conn.execute(
+        """
+        INSERT INTO sportradar_feed_state(
+            feed_name, last_match_id, last_http_status, last_success_at,
+            last_error, response_count
+        ) VALUES(?,?,?,?,?,1)
+        ON CONFLICT(feed_name) DO UPDATE SET
+            last_match_id=excluded.last_match_id,
+            last_http_status=excluded.last_http_status,
+            last_success_at=CASE WHEN ? THEN excluded.last_success_at
+                                 ELSE sportradar_feed_state.last_success_at END,
+            last_error=excluded.last_error,
+            response_count=sportradar_feed_state.response_count+1
+        """,
+        (feed, str(match_id), http_status,
+         captured_at if success else None, str(error or "")[:500], 1 if success else 0),
+    )
+
+
+def record_feed_error(conn, url, error, captured_at, http_status=None):
+    target = classify_feed_url(url)
+    if not target:
+        return False
+    feed, match_id = target
+    _record_feed_state(
+        conn, feed, match_id, http_status, captured_at,
+        error=str(error or "unknown error"), success=False,
+    )
+    return True
+
+
+def capture_response(conn, url, http_status, payload, captured_at):
+    """Persist one observed browser response; signed URL query is never stored."""
+    target = classify_feed_url(url)
+    if not target:
+        return None
+    feed, url_match_id = target
+    if int(http_status or 0) != 200:
+        error = "HTTP status " + str(http_status)
+        _record_feed_state(
+            conn, feed, url_match_id, http_status, captured_at,
+            error=error, success=False,
+        )
+        return {"feed": feed, "match_id": url_match_id,
+                "captured": False, "reason": error}
+
+    if not isinstance(payload, dict):
+        error = "response JSON object değil"
+        _record_feed_state(
+            conn, feed, url_match_id, http_status, captured_at,
+            error=error, success=False,
+        )
+        return {"feed": feed, "match_id": url_match_id,
+                "captured": False, "reason": error}
+
+    if feed == "match_info":
+        item = store_match_info(conn, payload, captured_at)
+        body_match_id = item["match_id"]
+        if body_match_id != url_match_id:
+            raise ValueError("match_info URL ve gövde maç kimlikleri farklı")
+        result = {"match_saved": True}
+    elif feed == "match_detailsextended":
+        row = conn.execute(
+            "SELECT period FROM sportradar_matches WHERE match_id=?",
+            (url_match_id,),
+        ).fetchone()
+        period = row["period"] if row else None
+        saved = store_stats(
+            conn, url_match_id, payload, captured_at,
+            match_minute=None, period=period,
+        )
+        result = {"stats_saved": saved}
+    else:
+        normalized = normalize_timeline(payload)
+        if normalized["match_id"] != url_match_id:
+            raise ValueError("timeline URL ve gövde maç kimlikleri farklı")
+        result = {"events_changed": store_timeline(conn, payload, captured_at)}
+
+    _record_feed_state(
+        conn, feed, url_match_id, http_status, captured_at,
+        error="", success=True,
+    )
+    return {
+        "feed": feed, "match_id": url_match_id,
+        "captured": True, **result,
+    }
 
 
 def store_match_info(conn, payload, captured_at):
