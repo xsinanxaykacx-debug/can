@@ -3313,11 +3313,10 @@ def _seed_minute_slot(row, minute_key, timestamp):
     previous_key, previous = _previous_minute_slot(row, minute_key)
 
     if isinstance(previous, dict):
-        # Current minute receives only odds present in the current source poll.
-        # Carry-forward is reserved for minute gaps that were not observed.
-        value = previous.get("SK")
-        if value not in (None, ""):
-            slot.setdefault("SK", value)
+        for field in ["SK"] + MARKETS:
+            value = previous.get(field)
+            if value not in (None, ""):
+                slot.setdefault(field, value)
 
         missing_keys = []
         previous_text = str(previous_key or "")
