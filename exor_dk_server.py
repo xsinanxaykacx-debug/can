@@ -284,6 +284,26 @@ button.is-busy{opacity:.5;pointer-events:none}
 .similar-market-option{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);font-size:11.5px;cursor:pointer}
 .similar-market-option input{width:14px;height:14px;margin:0;accent-color:#3987ff}
 .similar-market-option:has(input:checked){border-color:#3987ff;background:rgba(57,135,255,.12)}
+
+.botex-auto-panel{margin:12px 0;padding:12px;border:1px solid #2563eb;border-radius:10px;background:linear-gradient(135deg,rgba(37,99,235,.12),rgba(15,23,42,.35))}
+.botex-auto-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.botex-auto-title{font-size:13px;font-weight:800;color:#dbeafe}
+.botex-auto-status{font-size:11px;color:var(--mut);margin-top:7px}
+.botex-auto-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px;margin-top:12px}
+.botex-result-card{min-width:0;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.botex-result-card h5{margin:0 0 8px;font-size:12px;color:#bfdbfe}
+.botex-result-card .botex-counts{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}
+.botex-result-card .botex-count{padding:5px 7px;border-radius:6px;background:var(--panel2);font-size:10.5px}
+.botex-result-card .botex-count b{display:block;font-size:14px;color:#e2e8f0}
+.botex-result-card .botex-markets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.botex-result-card .botex-market{padding:6px;border-radius:6px;background:var(--panel2);font-size:10.5px}
+.botex-result-card .botex-market b{display:block;font-size:13px}
+.botex-result-card .botex-matches{max-height:260px;overflow:auto;margin-top:8px}
+.botex-result-card .botex-matches table{width:100%;font-size:10px}
+.botex-result-card .botex-error{color:#fca5a5}
+.botex-run{background:#1d4ed8;border-color:#3b82f6;color:#fff;font-weight:800;height:38px;padding:0 16px}
+.botex-run:disabled{opacity:.55;cursor:wait}
+
 .chk{
  display:flex;gap:6px;align-items:center;padding:0 10px;
  height:34px;border:1px solid var(--line);
@@ -570,6 +590,17 @@ tbody tr.has-alarm .c0{
   </div>
   <div id="detailSimilarView" hidden>
    <div class="similar-note">Yalnızca CANORAN SQLite arşivindeki aynı dakika ve benzer canlı oran kayıtları karşılaştırılır. Tamamlanma durumu doğrulanmış maçlar kullanılır.</div>
+   <section class="botex-auto-panel">
+    <div class="botex-auto-head">
+     <div>
+      <div class="botex-auto-title">BOT-EX · OTOMATİK ÇOKLU ANALİZ</div>
+      <div class="similar-note">13 marketin tamamı · 5 tolerans · tam dakika ve otomatik ±5 dakika</div>
+     </div>
+     <button class="botex-run" id="botExAutoRun" onclick="runBotExAutoAnalysis()">BOT-EX ANALİZ ET</button>
+    </div>
+    <div class="botex-auto-status" id="botExAutoStatus">Yalnızca seçili maç ve CANORAN SQLite tarihsel arşivi kullanılır. Analiz ayarı gerekmez.</div>
+    <div class="botex-auto-results" id="botExAutoOutput"></div>
+   </section>
    <div class="similar-controls">
     <select id="similarMinute" aria-label="Karşılaştırma dakikası"></select>
     <input id="similarMinMinute" type="number" min="1" max="130" step="1" placeholder="Min DK" aria-label="Arama minimum dakikası">
@@ -1051,6 +1082,111 @@ function setDetailTab(tab){
  document.querySelector('#detailSimilarTab').classList.toggle('active',DETAIL_TAB==='similar');
  if(DETAIL_TAB==='similar')renderSimilarPanel();
 }
+
+const BOTEX_AUTO_MARKETS=['MS1','MSX','MS2','KGV','KGY','0,5A','0,5Ü','1,5A','1,5Ü','2,5A','2,5Ü','3,5A','3,5Ü'];
+const BOTEX_AUTO_TOLERANCES=[0.01,0.03,0.05,0.10,0.20];
+
+function renderBotExAutoResults(results){
+ const output=document.querySelector('#botExAutoOutput');
+ if(!output)return;
+ output.innerHTML=results.map(item=>{
+  const heading=(item.mode==='exact'?'TAM DAKİKA':'OTOMATİK ±5 DK')+' · ±'+String(item.tolerance).replace('.',',');
+  if(item.error)return '<section class="botex-result-card"><h5>'+esc(heading)+'</h5><div class="botex-error">Analiz hatası: '+esc(item.error)+'</div></section>';
+  const result=item.result||{}, summary=result.summary||{}, matches=result.matches||[];
+  const probs=summary.historical_probabilities||{}, reliability=probs.sample_reliability||{};
+  const counts=[
+   ['Eşleşme',summary.count||0],['Tam',summary.exact_count||0],
+   ['Yakın',summary.similar_count||0],['Örneklem',probs.sample_count||0]
+  ].map(x=>'<div class="botex-count"><b>'+esc(x[1])+'</b>'+esc(x[0])+'</div>').join('');
+  const marketCards=(probs.markets||[]).map(group=>
+   '<div class="botex-market"><b>'+esc(group.label)+'</b>'+
+   (group.options||[]).map(option=>'<div>'+esc(option.label)+': <strong>'+
+    (option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+
+    '</strong> <small>('+esc(option.count)+'/'+esc(probs.sample_count||0)+')</small></div>').join('')+
+   '</div>'
+  ).join('');
+  const goalStats=summary.next_goal_window_stats||{};
+  const goalCards=[5,10,15].map(window=>{
+   const stat=goalStats[window]||goalStats[String(window)]||{};
+   return '<div class="botex-market"><b>Sonraki '+window+' dk gol</b>'+
+    (stat.sample_count?esc(stat.goal_count)+'/'+esc(stat.sample_count)+' · %'+esc(stat.pct):'— · Veri yok')+
+    '</div>';
+  }).join('');
+  const matchRows=matches.map(match=>'<tr><td>'+esc(match.date)+' '+esc(match.time)+'</td>'+
+   '<td>'+esc(match.home)+' – '+esc(match.away)+'</td>'+
+   '<td>'+esc(match.matched_minute||result.minute||'')+'</td>'+
+   '<td>'+esc(match.minute_score)+'</td><td>'+esc(match.final_score)+'</td>'+
+   '<td>%'+esc(match.similarity_score??'—')+'</td></tr>').join('');
+  const sampleText=esc(reliability.label||'Değerlendirilemedi');
+  return '<section class="botex-result-card"><h5>'+esc(heading)+'</h5>'+
+   '<div class="similar-note">Hedef DK'+esc(result.minute||'—')+
+   ' · Arşiv DK'+esc(result.min_minute)+'–DK'+esc(result.max_minute)+
+   ' · Kullanılan market: '+esc((result.target_markets||0))+'/13</div>'+
+   '<div class="botex-counts">'+counts+'</div>'+
+   '<div class="similar-note">Örneklem güvenilirliği: <b>'+sampleText+'</b></div>'+
+   '<div class="botex-markets">'+marketCards+goalCards+'</div>'+
+   '<div class="similar-note">Tarihsel frekanslar gerçekleşmiş final skorlarından hesaplanır; tahmin veya garanti değildir. %95 Wilson güven aralıkları mevcut manuel analiz kartlarında ayrıntılı olarak gösterilir.</div>'+
+   '<div class="botex-matches"><table><thead><tr><th>Tarih</th><th>Tarihsel maç</th><th>Eşleşen DK</th><th>DK skoru</th><th>Final</th><th>Benzerlik</th></tr></thead>'+
+   '<tbody>'+(matchRows||'<tr><td colspan="6">Bu koşullarda eşleşme bulunamadı.</td></tr>')+
+   '</tbody></table></div></section>';
+ }).join('');
+}
+
+async function runBotExAutoAnalysis(){
+ const key=DETAIL_KEY;
+ const minute=document.querySelector('#similarMinute').value;
+ const status=document.querySelector('#botExAutoStatus');
+ const output=document.querySelector('#botExAutoOutput');
+ const button=document.querySelector('#botExAutoRun');
+ if(!key){status.textContent='Önce analiz edilecek maçı seç.';return;}
+ const minuteMatch=String(minute||'').match(/^(\\d+)(?:\\+(\\d+))?$/);
+ if(!minuteMatch){status.textContent='Seçilen maç için geçerli dakika/oran kaydı bulunamadı.';return;}
+ const targetMinute=Number(minuteMatch[1])+Number(minuteMatch[2]||0);
+ if(!Number.isInteger(targetMinute)||targetMinute<1||targetMinute>130){status.textContent='Seçilen dakika aralık dışında.';return;}
+ const minMinute=Math.max(1,targetMinute-5);
+ const maxMinute=Math.min(130,targetMinute+5);
+ const analyses=[];
+ button.disabled=true;
+ output.innerHTML='';
+ try{
+  const total=BOTEX_AUTO_TOLERANCES.length*2;
+  let completed=0;
+  for(const tolerance of BOTEX_AUTO_TOLERANCES){
+   for(const mode of ['exact','range']){
+    if(DETAIL_KEY!==key)return;
+    completed++;
+    status.textContent='Bot-Ex analiz ediyor… '+completed+'/'+total+
+     ' · '+(mode==='exact'?'Tam dakika':'±5 dakika')+
+     ' · ±'+String(tolerance).replace('.',',');
+    const params=new URLSearchParams({
+     key:key,minute:minute,tolerance:String(tolerance),
+     markets:BOTEX_AUTO_MARKETS.join('|')
+    });
+    if(mode==='range'){
+     params.set('min_dk',String(minMinute));
+     params.set('max_dk',String(maxMinute));
+    }
+    try{
+     const response=await fetch('/api/similar-matches?'+params.toString());
+     const payload=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(payload.error||('HTTP '+response.status));
+     analyses.push({mode,tolerance,result:payload});
+    }catch(error){
+     analyses.push({mode,tolerance,error:String(error)});
+    }
+   }
+   renderBotExAutoResults(analyses);
+  }
+  if(DETAIL_KEY===key){
+   status.textContent='Analiz tamamlandı · '+analyses.length+'/'+total+
+    ' tarama · 13 market · 5 tolerans · Tam dakika ve ±5 dakika.';
+   renderBotExAutoResults(analyses);
+  }
+ }finally{
+  if(DETAIL_KEY===key)button.disabled=false;
+ }
+}
+
 async function runSimilarMatches(){
  const key=DETAIL_KEY;
  const minute=document.querySelector('#similarMinute').value;
