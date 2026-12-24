@@ -566,7 +566,8 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "minute": minute_key, "min_minute": min_minute, "max_minute": max_minute,
             "tolerance": tolerance, "target_markets": 0,
             "selected_markets": selected_markets, "matches": [],
-            "summary": {"count": 0, "exact_count": 0, "similar_count": 0,\n                        "historical_probabilities": _historical_result_probabilities([])},
+            "summary": {"count": 0, "exact_count": 0, "similar_count": 0,
+                        "historical_probabilities": _historical_result_probabilities([])},
             "message": "Seçilen marketlerde bu dakika için geçerli oran kaydı bulunamadı.",
         }
 
