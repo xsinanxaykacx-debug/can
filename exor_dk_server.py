@@ -2459,6 +2459,44 @@ def _contains_current_odds(obj):
     )
 
 
+def _find_current_odds_records(obj, inherited_id=None):
+    """Extract (event_id, normalized_market_odds) from currentOdds payloads."""
+    found = []
+
+    if isinstance(obj, str):
+        try:
+            obj = json.loads(obj)
+        except (ValueError, TypeError):
+            return found
+
+    if isinstance(obj, list):
+        for item in obj:
+            found.extend(_find_current_odds_records(item, inherited_id))
+        return found
+
+    if not isinstance(obj, dict):
+        return found
+
+    current_id = _event_id(obj) or inherited_id
+    has_market_payload = (
+        isinstance(obj.get("m"), list)
+        or isinstance(obj.get("markets"), dict)
+        or isinstance(obj.get("odds"), dict)
+    )
+    if current_id and has_market_payload:
+        odds = extract_iddaa_markets(obj)
+        if odds:
+            found.append((str(current_id), odds))
+
+    for key, value in obj.items():
+        if isinstance(value, (dict, list)):
+            found.extend(_find_current_odds_records(value, current_id))
+        elif isinstance(value, str) and key in ("data", "arguments"):
+            found.extend(_find_current_odds_records(value, current_id))
+
+    return found
+
+
 def _find_finished_event_ids(obj):
     """Extract explicit terminal status from Iddaa currentScore frames (s=6)."""
     found = set()
@@ -2537,6 +2575,7 @@ def _handle_ws_frame(payload):
 
     records = []
     finished_ids = set()
+    odds_records = []
     current_odds_frames = [
         item for item in parsed_items if _contains_current_odds(item)
     ]
@@ -2561,6 +2600,8 @@ def _handle_ws_frame(payload):
     for item in parsed_items:
         records.extend(_find_current_score(item))
         finished_ids.update(_find_finished_event_ids(item))
+        if _contains_current_odds(item):
+            odds_records.extend(_find_current_odds_records(item))
 
     unique_records = {}
 
@@ -2569,6 +2610,12 @@ def _handle_ws_frame(payload):
             unique_records[str(event_id)] = minute
 
     records = list(unique_records.items())
+
+    unique_odds_records = {}
+    for event_id, odds in odds_records:
+        if event_id and odds:
+            unique_odds_records[str(event_id)] = odds
+    odds_records = list(unique_odds_records.items())
 
     now = datetime.now().isoformat(timespec="seconds")
     if records:
@@ -2596,7 +2643,7 @@ def _handle_ws_frame(payload):
     except Exception as exc:
         print(f"[WS LOG HATA] {exc}")
 
-    if not records and not finished_ids:
+    if not records and not finished_ids and not odds_records:
         return
 
     try:
@@ -2658,6 +2705,29 @@ def _handle_ws_frame(payload):
                         evaluate_alarms_locked(row, slot, source="ws")
                         db_updates.append((row, minute_key, slot))
 
+                    break
+
+            # currentOdds frames can arrive several times inside one football
+            # minute. Keep each distinct price in that minute's sequence.
+            for event_id, odds in odds_records:
+                if event_id in FINISHED_EVENT_IDS:
+                    continue
+                for row in MATRIX.values():
+                    if str(row.get("event_id") or "") != event_id:
+                        continue
+                    ws_minute = (WS_MINUTES.get(event_id) or {}).get("minute")
+                    minute_key = _normalize_minute(ws_minute or row.get("minute"))
+                    if minute_key is None:
+                        break
+                    timestamp = datetime.now().strftime("%H:%M")
+                    slot = _seed_minute_slot(row, minute_key, timestamp)
+                    if not slot.get("MIN"):
+                        slot["MIN"] = _minute_display(minute_key)
+                    captured_at = datetime.now().isoformat(timespec="milliseconds")
+                    if _append_ws_odds(slot, odds, captured_at):
+                        matrix_changed = True
+                        evaluate_alarms_locked(row, slot, source="ws")
+                        db_updates.append((row, minute_key, slot))
                     break
 
             tmp = WS_STATE_PATH + ".tmp"
@@ -3346,6 +3416,41 @@ def _clear_current_minute_market_odds(slot):
     """Remove stale odds from the current minute before applying this poll."""
     for market in MARKETS:
         slot.pop(market, None)
+
+
+def _append_ws_odds(slot, odds, captured_at):
+    """Append only changed WebSocket prices while keeping the latest scalar odds."""
+    history = slot.setdefault("_odds_history", {})
+    changed = False
+    for market, raw_value in (odds or {}).items():
+        if market not in MARKETS:
+            continue
+        value = fmt_odd(raw_value)
+        if not value:
+            continue
+        series = history.setdefault(market, [])
+        previous = series[-1].get("value") if series and isinstance(series[-1], dict) else (
+            series[-1] if series else None
+        )
+        if previous != value:
+            series.append({"value": value, "at": captured_at})
+            changed = True
+        slot[market] = value
+    return changed
+
+
+def _market_export_value(slot, market):
+    """Return a minute's distinct WebSocket prices as a readable Excel/CSV string."""
+    history = (slot or {}).get("_odds_history") or {}
+    series = history.get(market) or []
+    values = []
+    for item in series:
+        value = item.get("value") if isinstance(item, dict) else item
+        if value not in (None, "") and (not values or values[-1] != str(value)):
+            values.append(str(value))
+    if values:
+        return " - ".join(values)
+    return (slot or {}).get(market, "")
 
 
 def _seed_minute_slot(row, minute_key, timestamp):
@@ -4101,7 +4206,7 @@ def export_matrix_csv(rows):
         for minute_key in FIXED_MINUTE_KEYS:
             slot = dk_map.get(minute_key, {})
             for market in cols:
-                raw = slot.get(market, "")
+                raw = _market_export_value(slot, market)
                 values.append(raw if raw not in (None, "") else "")
 
         lines.append(",".join(_csv_escape(v) for v in values))
@@ -4178,7 +4283,11 @@ def _write_matrix_sheet(ws, rows):
         for minute_key in minute_keys:
             slot = dk_map.get(minute_key, {})
             for market in cols:
-                raw = slot.get(market, "")
+                raw = (
+                    slot.get(market, "")
+                    if market == "SK"
+                    else _market_export_value(slot, market)
+                )
                 if raw not in (None, ""):
                     if market == "SK":
                         ws.cell(row_idx, col, str(raw))
