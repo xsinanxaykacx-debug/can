@@ -116,3 +116,47 @@ def test_existing_link_is_never_overwritten_or_stolen():
     assert row["iddaa_event_id"] == "manual-event"
     assert row["status"] == "manual"
     conn.close()
+
+
+
+def test_iddaa_upsert_triggers_match_after_sportradar_info_arrives(tmp_path):
+    import db
+    import sportradar
+
+    db.close_all()
+    conn = db.init_db(str(tmp_path / "integration.db"))
+    try:
+        payload = {
+            "doc": [{
+                "data": {
+                    "_dt": {
+                        "date": "24/12/26", "time": "15:30",
+                        "tz": "UTC", "uts": 1798126200,
+                    },
+                    "match": {
+                        "_id": 77872558,
+                        "matchstatus": "live",
+                        "p": "2",
+                        "result": {"home": 0, "away": 1},
+                        "timeinfo": {"played": "4139"},
+                        "teams": {
+                            "home": {"_id": 1184083, "name": "Karbalaa", "countrycode": "IRQ"},
+                            "away": {"_id": 1441765, "name": "Diyala FC", "countrycode": "IRQ"},
+                        },
+                    },
+                    "tournament": {"name": "Stars League"},
+                }
+            }]
+        }
+        sportradar.store_match_info(conn, payload, "2026-12-24T20:10:00")
+        db.upsert_match(conn, {
+            "event_id": "3478537", "date": "2026-12-24", "time": "18:30",
+            "league": "IQ · Irak Ligi", "home": "Karbalaa", "away": "Diyala FC",
+            "last_score": "0-1", "minute": "71", "active": True,
+        }, "2026-12-24T20:10:01")
+        link = conn.execute("SELECT * FROM sportradar_match_links").fetchone()
+        assert link is not None
+        assert link["sportradar_match_id"] == "77872558"
+        assert link["iddaa_event_id"] == "3478537"
+    finally:
+        db.close_all()
