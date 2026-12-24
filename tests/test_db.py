@@ -793,3 +793,96 @@ def test_historical_probabilities_report_wilson_method_and_confidence_level():
     result = db._historical_result_probabilities([{"final_score": "1-1"}])
     assert result["interval_method"] == "Wilson"
     assert result["confidence_level"] == 95
+
+def test_next_goal_window_statistics_use_window_specific_observed_samples():
+    candidates = [
+        {"next_goal_delta": 3, "next_goal_observation": "goal_recorded"},
+        {"next_goal_delta": 8, "next_goal_observation": "goal_recorded"},
+        {"next_goal_delta": 20, "next_goal_observation": "goal_recorded"},
+        {"next_goal_delta": None, "next_goal_observation": "no_goal"},
+        {"next_goal_delta": None, "next_goal_observation": "unknown"},
+    ]
+
+    result = db._next_goal_window_statistics(candidates)
+
+    assert result[5]["goal_count"] == 1
+    assert result[5]["sample_count"] == 4
+    assert result[5]["pct"] == 25.0
+    assert result[5]["ci95_low"] == 4.6
+    assert result[5]["ci95_high"] == 69.9
+
+    assert result[10]["goal_count"] == 2
+    assert result[10]["sample_count"] == 4
+    assert result[10]["pct"] == 50.0
+    assert result[10]["ci95_low"] == 15.0
+    assert result[10]["ci95_high"] == 85.0
+
+    assert result[15]["goal_count"] == 2
+    assert result[15]["sample_count"] == 4
+    assert result[15]["sample_reliability"]["level"] == "very_low"
+
+
+def test_next_goal_window_statistics_show_no_data_without_observed_matches():
+    result = db._next_goal_window_statistics([
+        {"next_goal_delta": None, "next_goal_observation": "unknown"},
+    ])
+
+    for window in (5, 10, 15):
+        assert result[window]["goal_count"] == 0
+        assert result[window]["sample_count"] == 0
+        assert result[window]["pct"] is None
+        assert result[window]["ci95_low"] is None
+        assert result[window]["ci95_high"] is None
+        assert result[window]["sample_reliability"]["level"] == "veri_yok"
+
+
+def test_similar_matches_count_final_no_goal_as_observed_but_exclude_unknown_timing(conn):
+    target = {
+        "date": "2026-12-24", "time": "15:00", "league": "Test",
+        "home": "Target", "away": "Live", "last_score": "0-0",
+        "minute": "10", "active": True,
+    }
+    target_id = db.upsert_match(conn, target, "2026-12-24T15:10:00")
+    db.upsert_minute_slot(conn, target_id, "10", {
+        "SK": "0-0", "MS1": "2.00",
+    }, "2026-12-24T15:10:00")
+
+    no_goal = {
+        "date": "2026-12-20", "time": "12:00", "league": "Test",
+        "home": "No Goal", "away": "Match", "last_score": "0-0",
+        "minute": "10", "active": False, "status": "ended",
+    }
+    no_goal_id = db.upsert_match(conn, no_goal, "2026-12-20T12:00:00")
+    db.upsert_minute_slot(conn, no_goal_id, "10", {
+        "SK": "0-0", "MS1": "2.00",
+    }, "2026-12-20T12:10:00")
+
+    unknown_timing = {
+        "date": "2026-12-21", "time": "12:00", "league": "Test",
+        "home": "Unknown", "away": "Timing", "last_score": "1-0",
+        "minute": "10", "active": False, "status": "ended",
+    }
+    unknown_id = db.upsert_match(conn, unknown_timing, "2026-12-21T12:00:00")
+    db.upsert_minute_slot(conn, unknown_id, "10", {
+        "SK": "0-0", "MS1": "2.00",
+    }, "2026-12-21T12:10:00")
+
+    target_key = "2026-12-24|15:00|Target|Live"
+    result = db.find_similar_live_matches(
+        conn, target_key, "10", {"MS1": "2.00"},
+        market_keys=["MS1"], target_score="0-0",
+    )
+
+    assert result["summary"]["count"] == 2
+    by_home = {item["home"]: item for item in result["matches"]}
+    assert by_home["No Goal"]["next_goal_observation"] == "no_goal"
+    assert by_home["Unknown"]["next_goal_observation"] == "unknown"
+
+    stats = result["summary"]["next_goal_window_stats"]
+    for window in (5, 10, 15):
+        assert stats[window]["goal_count"] == 0
+        assert stats[window]["sample_count"] == 1
+        assert stats[window]["pct"] == 0.0
+        assert stats[window]["ci95_low"] == 0.0
+        assert stats[window]["ci95_high"] == 79.3
+
