@@ -3357,9 +3357,8 @@ def fetch_iddaa_live(custom_url=""):
         except Exception:
             pass
 
-    # İki kaynak uç noktasından biri başarısızsa dönen liste eksiktir.
-    # Kısmi listeyi ingest etmek, diğer uç noktadaki maçları yanlışlıkla
-    # pasif işaretleyebilir. Bu durumda tüm poll başarısız sayılır.
+    # Tek canlı futbol endpoint'i başarısızsa eksik listeyi ingest etme.
+    # Hata durumunda mevcut maçları yanlışlıkla pasif işaretleme.
     if errors:
         raise RuntimeError(
             "İddaa verisi eksik veya erişilemedi: " + " | ".join(errors)
