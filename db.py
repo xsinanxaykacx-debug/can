@@ -949,12 +949,15 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         for window, stats in next_goal_window_stats.items()
     }
     next_goal_known = sum(
-        1 for item in candidates if item["next_goal_delta"] is not None
+        1 for item in candidates
+        if item.get("next_goal_observation") in ("goal_recorded", "no_goal")
+    )
+    goal_after_count = sum(
+        1 for item in candidates
+        if item.get("next_goal_observation") == "goal_recorded"
     )
     for item in candidates:
         outcomes[item["outcome"]] += 1
-        if item["goal_after_minute"]:
-            goal_after_count += 1
 
     count = len(candidates)
     return {
@@ -970,7 +973,8 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "exact_count": sum(1 for item in candidates if item["exact"]),
             "similar_count": sum(1 for item in candidates if not item["exact"]),
             "goal_after_count": goal_after_count,
-            "goal_after_pct": round(goal_after_count * 100 / count, 1) if count else 0,
+            "goal_after_sample_count": next_goal_known,
+            "goal_after_pct": round(goal_after_count * 100 / next_goal_known, 1) if next_goal_known else None,
             "outcomes": outcomes,
             "next_goal_known": next_goal_known,
             "next_goal_windows": next_goal_windows,
