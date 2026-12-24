@@ -3573,6 +3573,11 @@ def _row_has_goal_change(row):
     return len(set(score_values)) > 1
 
 
+def csv_filter_query_header(query):
+    """Echo the exact trimmed search term so the client can verify its export."""
+    return quote(str(query or "").strip(), safe="")
+
+
 def filter_matrix_rows(rows, query="", hide_ended=True, only_goal=False):
     needle = str(query or "").strip().casefold()
     filtered = []
@@ -4231,7 +4236,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-EXOR-Export-Rows", str(len(filtered_rows)))
             self.send_header("X-EXOR-Filter-Hide-Ended", "1" if hide_ended else "0")
             self.send_header("X-EXOR-Filter-Only-Goal", "1" if only_goal else "0")
-            self.send_header("X-EXOR-Filter-Query", quote(needle, safe=""))
+            self.send_header("X-EXOR-Filter-Query", csv_filter_query_header(needle))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
