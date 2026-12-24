@@ -450,6 +450,7 @@ tbody tr.has-alarm .c0{
 .similar-stat{background:#0b1019;border:1px solid var(--line);border-radius:7px;padding:7px}
 .similar-stat b{display:block;font-size:15px}
 .similar-stat span{font-size:10px;color:var(--mut)}
+.similar-stat small{display:block;margin-top:4px;font-size:9px;color:var(--mut);line-height:1.35}
 .similar-results{overflow:auto;max-width:100%}
 .similar-results table{min-width:560px}
 .similar-results .exact{color:#34d399}
@@ -1123,12 +1124,25 @@ function renderSimilarPanel(){
    ['Eşleşme',summary.count||0],['Tam eşleşme',summary.exact_count||0],
    ['Yakın eşleşme',summary.similar_count||0],
    ['Sonraki dakikalarda gol',(summary.goal_after_count||0)+' ('+pct+'%)'],
-   ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0],
-   ['Sonraki 5 dk gol',((summary.next_goal_windows||{})[5]||0)+'/'+(summary.next_goal_known||0)],
-   ['Sonraki 10 dk gol',((summary.next_goal_windows||{})[10]||0)+'/'+(summary.next_goal_known||0)],
-   ['Sonraki 15 dk gol',((summary.next_goal_windows||{})[15]||0)+'/'+(summary.next_goal_known||0)]
+   ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0]
   ];
   const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
+  const nextGoalWindowStats=summary.next_goal_window_stats||{};
+  const nextGoalCards=[5,10,15].map(window=>{
+   const item=nextGoalWindowStats[window]||nextGoalWindowStats[String(window)]||{};
+   const value=item.sample_count
+    ?item.goal_count+'/'+item.sample_count+' · %'+item.pct
+    :'— · Veri yok';
+   const interval=item.ci95_low===null||item.ci95_low===undefined
+    ?'GA: veri yok'
+    :'%95 GA: %'+esc(item.ci95_low)+'–%'+esc(item.ci95_high);
+   const reliability=item.sample_reliability||{label:'Değerlendirilemedi'};
+   return '<div class="similar-stat"><b>'+esc(value)+'</b>'+
+    '<span>Sonraki '+window+' dk gol</span>'+
+    '<small>'+interval+' · '+esc(reliability.label)+'</small></div>';
+  }).join('');
+  const nextGoalBlock='<div class="similar-summary">'+nextGoalCards+'</div>'+
+   '<div class="similar-note">Her zaman penceresinin paydası yalnızca sonucu gözlemlenebilen tarihsel maçlardan oluşur. Sonraki gol dakikası kaydedilmiş maçlar ve maç boyunca gol olmadığı final skorla doğrulanan maçlar hesaba katılır. Eksik dakika kaydı nedeniyle zamanlaması belirlenemeyen maçlar dışarıda bırakılır.</div>';
   const probabilities=summary.historical_probabilities||{};
   const probabilityColors=['green','yellow','red','blue','orange'];
   let probabilityColorIndex=0;
@@ -1193,6 +1207,7 @@ function renderSimilarPanel(){
    targetMovementBlock+
    probabilityBlock+
    '<div class="similar-summary">'+stats+'</div>'+
+   nextGoalBlock+
    '<div class="similar-note">Sıralama: dakika yakınlığı önce; ardından toplam benzerlik puanı. Toplam puan %70 mevcut oran benzerliği + %30 oran hareketi benzerliğidir. Hareket kaydı bulunmayan adaylar elenmez; puanları mevcut oran benzerliği üzerinden hesaplanır.</div>'+
    (result.message?'<div class="similar-note">'+esc(result.message)+'</div>':'')+
    '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th>'+
