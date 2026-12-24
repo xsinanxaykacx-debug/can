@@ -439,6 +439,66 @@ def _numeric_odds(value):
     return number if number > 0 and number < float("inf") else None
 
 
+def _minute_odds_movement(conn, match_id, minute_key, markets, window_minutes=5):
+    """Seçilen dakika ile önceki gerçek slotlar arasındaki oran hareketini hesapla."""
+    end_minute = _minute_number(minute_key)
+    if end_minute is None:
+        return {"window_minutes": window_minutes, "from_minute": None,
+                "to_minute": str(minute_key), "markets": {}}
+
+    rows = conn.execute(
+        "SELECT minute_key, odds_json FROM minute_slots WHERE match_id=?",
+        (match_id,),
+    ).fetchall()
+    slots = []
+    for row in rows:
+        number = _minute_number(row["minute_key"])
+        if number is None or number > end_minute:
+            continue
+        try:
+            odds = json.loads(row["odds_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(odds, dict):
+            slots.append((number, str(row["minute_key"]), odds))
+
+    end_slots = [slot for slot in slots if slot[0] == end_minute]
+    if not end_slots:
+        return {"window_minutes": window_minutes, "from_minute": None,
+                "to_minute": str(minute_key), "markets": {}}
+    end_slot = end_slots[-1]
+    start_candidates = [
+        slot for slot in slots
+        if 0 < end_minute - slot[0] <= window_minutes
+    ]
+    start_slot = min(start_candidates, key=lambda item: item[0]) if start_candidates else None
+
+    result = {}
+    for market in markets:
+        end_value = _numeric_odds(end_slot[2].get(market))
+        start_value = _numeric_odds(start_slot[2].get(market)) if start_slot else None
+        if start_value is None or end_value is None:
+            continue
+        delta = end_value - start_value
+        result[market] = {
+            "from_odds": start_value,
+            "to_odds": end_value,
+            "delta": round(delta, 4),
+            "pct_change": round(delta * 100 / start_value, 2),
+            "direction": "up" if delta > 0 else ("down" if delta < 0 else "flat"),
+            "from_minute": start_slot[1],
+            "to_minute": end_slot[1],
+            "elapsed_minutes": end_minute - start_slot[0],
+        }
+
+    return {
+        "window_minutes": window_minutes,
+        "from_minute": start_slot[1] if start_slot else None,
+        "to_minute": end_slot[1],
+        "markets": result,
+    }
+
+
 def get_match_minute_slot(conn, match_key, minute_key):
     """Bir maçın seçilen dakika slotunu ve oranlarını döndür."""
     row = conn.execute(
@@ -571,6 +631,15 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "message": "Seçilen marketlerde bu dakika için geçerli oran kaydı bulunamadı.",
         }
 
+    target_match = conn.execute(
+        "SELECT id FROM matches WHERE match_key=? LIMIT 1", (str(match_key),)
+    ).fetchone()
+    target_movement = (
+        _minute_odds_movement(conn, target_match["id"], minute_key, list(target.keys()))
+        if target_match else {"window_minutes": 5, "from_minute": None,
+                              "to_minute": minute_key, "markets": {}}
+    )
+
     rows = conn.execute(
         """
         SELECT m.id, m.match_key, m.date, m.time, m.league, m.home, m.away,
@@ -650,8 +719,13 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
 
         home_goals, away_goals = final_score
         outcome = "1" if home_goals > away_goals else ("X" if home_goals == away_goals else "2")
+        movement_cache_key = row["id"]
+        historical_movement = _minute_odds_movement(
+            conn, movement_cache_key, row["minute_key"], list(target.keys())
+        )
         candidate = {
             "match_id": row["id"],
+            "odds_movement": historical_movement,
             "date": row["date"] or "", "time": row["time"] or "",
             "league": row["league"] or "", "home": row["home"] or "",
             "away": row["away"] or "", "minute_score": row["sk"] or "",
@@ -702,6 +776,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         "tolerance": tolerance,
         "target_markets": len(target),
         "selected_markets": list(target.keys()),
+        "target_movement": target_movement,
         "matches": candidates,
         "summary": {
             "count": count,
