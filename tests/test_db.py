@@ -150,6 +150,22 @@ def test_upsert_match_uses_sportradar_id_as_same_canonical_record(conn):
     assert saved["sportradar_match_id"] == "77872558"
     assert saved["last_score"] == "2-1"
 
+    # Event ID geçici olarak eksik gelse de Sportradar ID aynı satırı bulur
+    # ve mevcut event_id değerini silmez.
+    third_id = db.upsert_match(
+        conn,
+        {**changed, "event_id": "", "last_score": "3-1"},
+        "2026-12-19T10:03:00",
+    )
+    assert third_id == first_id
+    saved = conn.execute(
+        "SELECT event_id, sportradar_match_id, last_score FROM matches WHERE id=?",
+        (first_id,),
+    ).fetchone()
+    assert saved["event_id"] == "456"
+    assert saved["sportradar_match_id"] == "77872558"
+    assert saved["last_score"] == "3-1"
+
 
 def test_upsert_minute_slot_insert_then_update(conn):
     row = _sample_row()
