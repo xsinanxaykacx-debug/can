@@ -563,3 +563,86 @@ def test_similar_match_probabilities_use_only_filtered_final_scores(conn):
     over_25 = {item["key"]: item for item in markets["2,5"]["options"]}
     assert (over_25["2,5A"]["count"], over_25["2,5A"]["pct"]) == (3, 75.0)
     assert (over_25["2,5Ü"]["count"], over_25["2,5Ü"]["pct"]) == (1, 25.0)
+
+
+def test_similar_matches_include_separate_five_minute_odds_movement(conn):
+    target = {
+        "date": "2026-12-24", "time": "14:55", "league": "Test",
+        "home": "Live Home", "away": "Live Away", "last_score": "1-0",
+        "minute": "10", "active": True,
+    }
+    target_id = db.upsert_match(conn, target, "2026-12-24T15:05:00")
+    db.upsert_minute_slot(conn, target_id, "5", {
+        "SK": "0-0", "MS1": "1.50"
+    }, "2026-12-24T15:00:00")
+    db.upsert_minute_slot(conn, target_id, "10", {
+        "SK": "1-0", "MS1": "2.00"
+    }, "2026-12-24T15:05:00")
+
+    historical = {
+        "date": "2026-12-20", "time": "12:00", "league": "Test",
+        "home": "Old Home", "away": "Old Away", "last_score": "2-0",
+        "minute": "10", "active": False, "status": "ended",
+    }
+    historical_id = db.upsert_match(conn, historical, "2026-12-20T12:00:00")
+    db.upsert_minute_slot(conn, historical_id, "5", {
+        "SK": "0-0", "MS1": "1.60"
+    }, "2026-12-20T12:05:00")
+    db.upsert_minute_slot(conn, historical_id, "10", {
+        "SK": "1-0", "MS1": "2.10"
+    }, "2026-12-20T12:10:00")
+
+    result = db.find_similar_live_matches(
+        conn,
+        "2026-12-24|14:55|Live Home|Live Away",
+        "10",
+        {"MS1": "2.00"},
+        tolerance=0.20,
+        market_keys=["MS1"],
+        target_score="1-0",
+    )
+
+    assert result["target_movement"]["markets"]["MS1"]["from_odds"] == 1.5
+    assert result["target_movement"]["markets"]["MS1"]["to_odds"] == 2.0
+    assert result["target_movement"]["markets"]["MS1"]["direction"] == "up"
+    assert len(result["matches"]) == 1
+    movement = result["matches"][0]["odds_movement"]["markets"]["MS1"]
+    assert movement["from_odds"] == 1.6
+    assert movement["to_odds"] == 2.1
+    assert movement["direction"] == "up"
+    assert movement["elapsed_minutes"] == 5
+
+
+def test_similar_matches_mark_missing_odds_movement_unavailable(conn):
+    target = {
+        "date": "2026-12-24", "time": "14:55", "league": "Test",
+        "home": "Live Home", "away": "Live Away", "last_score": "1-0",
+        "minute": "10", "active": True,
+    }
+    target_id = db.upsert_match(conn, target, "2026-12-24T15:05:00")
+    db.upsert_minute_slot(conn, target_id, "10", {
+        "SK": "1-0", "MS1": "2.00"
+    }, "2026-12-24T15:05:00")
+
+    historical = {
+        "date": "2026-12-20", "time": "12:00", "league": "Test",
+        "home": "Old Home", "away": "Old Away", "last_score": "2-0",
+        "minute": "10", "active": False, "status": "ended",
+    }
+    historical_id = db.upsert_match(conn, historical, "2026-12-20T12:00:00")
+    db.upsert_minute_slot(conn, historical_id, "10", {
+        "SK": "1-0", "MS1": "2.05"
+    }, "2026-12-20T12:10:00")
+
+    result = db.find_similar_live_matches(
+        conn,
+        "2026-12-24|14:55|Live Home|Live Away",
+        "10",
+        {"MS1": "2.00"},
+        tolerance=0.10,
+        market_keys=["MS1"],
+        target_score="1-0",
+    )
+    assert len(result["matches"]) == 1
+    assert result["target_movement"]["markets"] == {}
+    assert result["matches"][0]["odds_movement"]["markets"] == {}
