@@ -79,8 +79,15 @@ def _dict(value):
 
 
 def _root(payload):
+    """Unwrap the Gismo doc[0].data envelope; also accept normalized test payloads."""
     if not isinstance(payload, dict):
         raise ValueError("Sportradar payload bir JSON nesnesi olmalı")
+    docs = payload.get("doc")
+    if isinstance(docs, list) and docs:
+        first = _dict(docs[0])
+        data = first.get("data")
+        if isinstance(data, dict):
+            return data
     data = payload.get("data")
     return data if isinstance(data, dict) else payload
 
@@ -117,8 +124,6 @@ def normalize_match_info(payload):
     """Normalize match_info without guessing missing values."""
     root = _root(payload)
     match = _dict(root.get("match"))
-    if not match and root.get("_doc") == "match_info":
-        match = _dict(root.get("match"))
     match_id = _text(match.get("_id", match.get("id", root.get("_id"))))
     if not match_id:
         raise ValueError("match_info içinde maç kimliği (_id) bulunamadı")
@@ -171,9 +176,13 @@ def normalize_stats(payload):
     types = root.get("types")
     if not isinstance(values, (dict, list)) or not isinstance(index, (dict, list)):
         raise ValueError("match_detailsextended içinde index/values alanları bulunamadı")
+    # Gismo details values are keyed by stat and each entry contains
+    # {name, value: {home, away}}. Preserve this provider structure verbatim.
     return {
+        "match_id": _text(root.get("_matchid")),
+        "teams": _dict(root.get("teams")),
         "index": index,
-        "types": types if isinstance(types, dict) else {},
+        "types": types if isinstance(types, (dict, list)) else {},
         "values": values,
     }
 
@@ -182,7 +191,7 @@ def normalize_timeline(payload):
     """Return match id and validated event dictionaries; preserve unknown fields."""
     root = _root(payload)
     match = _dict(root.get("match"))
-    match_id = _text(match.get("_id", match.get("id", root.get("_id"))))
+    match_id = _text(match.get("_id", match.get("id", root.get("_id", root.get("_matchid")))))
     events = root.get("events")
     if not isinstance(events, list):
         raise ValueError("match_timelinedelta içinde events dizisi bulunamadı")
@@ -335,6 +344,10 @@ def capture_response(conn, url, http_status, payload, captured_at):
         store_match_info(conn, payload, captured_at)
         result = {"match_saved": True}
     elif feed == "match_detailsextended":
+        stats = normalize_stats(payload)
+        body_match_id = stats.get("match_id")
+        if body_match_id and body_match_id != url_match_id:
+            raise ValueError("stats URL ve gövde maç kimlikleri farklı")
         row = conn.execute(
             "SELECT period FROM sportradar_matches WHERE match_id=?",
             (url_match_id,),
