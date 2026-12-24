@@ -292,11 +292,11 @@ pre{
  max-height:70px;overflow:auto;font-variant-numeric:tabular-nums
 }
 .layout{
- display:flex;gap:12px;align-items:flex-start
+ display:block;width:100%
 }
 .tw{
- overflow:auto;max-height:65vh;border:1px solid var(--line);
- border-radius:10px;background:var(--panel);flex:1;min-width:0
+ overflow:auto;max-height:65vh;width:100%;border:1px solid var(--line);
+ border-radius:10px;background:var(--panel);min-width:0
 }
 table{
  border-collapse:separate;border-spacing:0;font-size:11.5px;
@@ -407,9 +407,9 @@ tbody tr.has-alarm .c0{
 }
 @keyframes slideIn{from{transform:translateX(20px);opacity:0}to{transform:none;opacity:1}}
 .detail{
- width:340px;flex:0 0 340px;background:var(--panel);
- border:1px solid var(--line);border-radius:10px;padding:12px;
- max-height:65vh;overflow:auto;display:none
+ width:100%;background:var(--panel);
+ border:1px solid var(--line);border-radius:10px;padding:14px;
+ max-height:none;overflow:visible;display:none;margin-top:12px
 }
 .detail.open{display:block}
 .detail h4{margin:0 0 8px;font-size:13px}
@@ -448,8 +448,8 @@ tbody tr.has-alarm .c0{
 .detail table{width:100%;font-size:11px}
 .detail table th,.detail table td{padding:3px 5px}
 @media(max-width:1100px){
- .layout{flex-direction:column}
- .detail{width:100%;flex:1 1 auto}
+ .layout{display:block}
+ .detail{width:100%}
 }
 @media(max-width:700px){
  body{padding:8px}
@@ -514,7 +514,8 @@ tbody tr.has-alarm .c0{
  <div class="tw">
   <table id="tbl"><thead></thead><tbody></tbody></table>
  </div>
- <div class="detail" id="detailPanel">
+</div>
+<div class="detail" id="detailPanel">
   <button class="close" onclick="closeDetail()">×</button>
   <h4 id="detailTitle">Maç Detayı</h4>
   <div class="meta" id="detailMeta"></div>
@@ -557,7 +558,6 @@ tbody tr.has-alarm .c0{
    <div id="similarOutput" class="similar-note">Analiz için dakika seçip arama başlat.</div>
   </div>
  </div>
-</div>
 
 <div class="overlay" id="alarmOverlay">
  <div class="modal">
