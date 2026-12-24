@@ -580,6 +580,10 @@ let ALARMS = {};
 const SEEN_ALARM_EVENT_IDS = new Set();
 let ALARM_EVENTS_INITIALIZED = false;
 let DETAIL_KEY = '';
+let DETAIL_HISTORY_KEY = '';
+let DETAIL_HISTORY = null;
+let DETAIL_HISTORY_LOADING = false;
+let DETAIL_HISTORY_ERROR = '';
 let SSE_SOURCE = null;
 let SSE_RECONNECT_TIMER = null;
 
@@ -941,9 +945,14 @@ function openDetail(key){
  DETAIL_KEY=key;
  document.querySelector('#detailPanel').classList.add('open');
  renderDetail();
+ loadDetailHistory(key);
 }
 function closeDetail(){
  DETAIL_KEY='';
+ DETAIL_HISTORY_KEY='';
+ DETAIL_HISTORY=null;
+ DETAIL_HISTORY_LOADING=false;
+ DETAIL_HISTORY_ERROR='';
  document.querySelector('#detailPanel').classList.remove('open');
 }
 
@@ -951,6 +960,30 @@ function _minuteOrder(k){
  if(k==='PEN.')return [999,0];
  const m=String(k).match(/^(\d+)(?:\+(\d+))?$/);
  return m?[Number(m[1]),Number(m[2]||0)]:[998,0];
+}
+
+async function loadDetailHistory(key){
+ if(DETAIL_HISTORY_KEY===key && (DETAIL_HISTORY_LOADING || DETAIL_HISTORY))return;
+ DETAIL_HISTORY_KEY=key;
+ DETAIL_HISTORY=null;
+ DETAIL_HISTORY_ERROR='';
+ DETAIL_HISTORY_LOADING=true;
+ renderDetail();
+ try{
+  const response=await fetch('/api/match-history?key='+encodeURIComponent(key));
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
+  if(DETAIL_KEY!==key)return;
+  DETAIL_HISTORY=data;
+ }catch(error){
+  if(DETAIL_KEY!==key)return;
+  DETAIL_HISTORY_ERROR=String(error);
+ }finally{
+  if(DETAIL_KEY===key){
+   DETAIL_HISTORY_LOADING=false;
+   renderDetail();
+  }
+ }
 }
 
 function renderDetail(){
@@ -964,7 +997,12 @@ function renderDetail(){
   · Durum: <b>${row.active?'Canlı':'Bitti'}</b>`;
 
  const market=document.querySelector('#detailMarket').value;
- const dk=row.dk||{};
+ const history=DETAIL_HISTORY_KEY===DETAIL_KEY?DETAIL_HISTORY:null;
+ const archivedDk={};
+ (history&&Array.isArray(history.minute_slots)?history.minute_slots:[]).forEach(slot=>{
+  archivedDk[String(slot.minute_key)]={SK:slot.sk||'',MIN:slot.minute_display||'',ts:slot.ts||'',...(slot.odds||{})};
+ });
+ const dk=Object.keys(archivedDk).length?archivedDk:(row.dk||{});
  const keys=Object.keys(dk).sort((a,b)=>{
   const aa=_minuteOrder(a),bb=_minuteOrder(b);
   return aa[0]-bb[0]||aa[1]-bb[1];
@@ -1010,10 +1048,28 @@ function renderDetail(){
   const val=slot[market]||'';
   return `<tr><td>DK${esc(k)}</td><td>${esc(slot.SK||'')}</td><td>${esc(val)}</td><td>${esc(slot.ts||'')}</td></tr>`;
  }).join('');
+ const archiveStatus=DETAIL_HISTORY_LOADING
+  ?'SQLite geçmişi yükleniyor...'
+  :DETAIL_HISTORY_ERROR
+   ?'SQLite geçmişi okunamadı: '+DETAIL_HISTORY_ERROR
+   :history
+    ?'SQLite arşivi: '+(history.minute_slots||[]).length+' dakika kaydı · '+(history.snapshots||[]).length+' oran snapshot'
+    :'SQLite arşivinde bu maç anahtarı bulunamadı.';
+ const snapshotRows=(history&&Array.isArray(history.snapshots)?history.snapshots:[])
+  .slice().reverse().slice(0,50).map(s=>{
+   const value=s.odds&&s.odds[market]||'';
+   return `<tr><td>${esc(s.captured_at||'')}</td><td>${esc(s.minute_key||'')}</td><td>${esc(s.score||'')}</td><td>${esc(value)}</td></tr>`;
+  }).join('');
  document.querySelector('#detailTable').innerHTML=`
   <table>
    <thead><tr><th>DK</th><th>SK</th><th>${esc(market)}</th><th>Saat</th></tr></thead>
    <tbody>${tableRows||'<tr><td colspan="4" style="color:#8fa0bc">Veri yok</td></tr>'}</tbody>
+  </table>
+  <div style="margin:12px 0 6px;color:#8fa0bc;font-size:11px">${esc(archiveStatus)}</div>
+  <div style="font-size:12px;font-weight:600;margin:8px 0">SQLite oran snapshot geçmişi (son 50)</div>
+  <table>
+   <thead><tr><th>Kaydedilme</th><th>DK</th><th>Skor</th><th>${esc(market)}</th></tr></thead>
+   <tbody>${snapshotRows||'<tr><td colspan="4" style="color:#8fa0bc">Snapshot kaydı yok</td></tr>'}</tbody>
   </table>`;
 }
 
@@ -3913,6 +3969,59 @@ class Handler(BaseHTTPRequestHandler):
                 200,
                 "text/html; charset=utf-8",
                 STATS_PAGE.encode("utf-8")
+            )
+
+        elif path == "/api/match-history":
+
+            query = parse_qs(urlparse(self.path).query)
+            match_key = (query.get("key") or [""])[0].strip()
+            if not match_key or len(match_key) > 512:
+                self._send(
+                    400,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "Geçerli maç anahtarı gerekli."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+
+            if not HAS_DB:
+                self._send(
+                    503,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "SQLite katmanı yüklü değil."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+
+            conn = _db_conn()
+            if conn is None:
+                self._send(
+                    503,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "SQLite bağlantısı kurulamadı."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+
+            try:
+                history = dbmod.get_match_history(conn, match_key)
+            except Exception as exc:
+                self._send(
+                    500,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": f"Maç geçmişi okunamadı: {exc}"}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+
+            if history is None:
+                self._send(
+                    404,
+                    "application/json; charset=utf-8",
+                    json.dumps({"error": "Maç SQLite arşivinde bulunamadı."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
+
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                json.dumps(history, ensure_ascii=False).encode("utf-8")
             )
 
         elif path == "/api/ws-log":
