@@ -71,6 +71,55 @@ def test_upsert_match_insert_then_update(conn):
     assert r["last_seen"] == "2026-12-19T10:01:00"
 
 
+def test_upsert_match_uses_stable_event_id_when_match_key_changes(conn):
+    first = _sample_row()
+    first_id = db.upsert_match(conn, first, "2026-12-19T10:00:00")
+
+    # Aynı İddaa event_id; saat/takım yazımı değişse bile yeni maç satırı açılmaz.
+    changed = {
+        **first,
+        "time": "17:01",
+        "home": "SASSUOLO",
+        "last_score": "2-0",
+        "minute": "66",
+    }
+    second_id = db.upsert_match(conn, changed, "2026-12-19T10:01:00")
+
+    assert second_id == first_id
+    assert conn.execute(
+        "SELECT COUNT(*) FROM matches WHERE event_id='123'"
+    ).fetchone()[0] == 1
+    saved = conn.execute(
+        "SELECT match_key, home, last_score, minute, first_seen, last_seen "
+        "FROM matches WHERE id=?",
+        (first_id,),
+    ).fetchone()
+    assert saved["match_key"] == (
+        "2026-12-19|17:01|SASSUOLO|Parma"
+    )
+    assert saved["home"] == "SASSUOLO"
+    assert saved["last_score"] == "2-0"
+    assert saved["minute"] == "66"
+    assert saved["first_seen"] == "2026-12-19T10:00:00"
+    assert saved["last_seen"] == "2026-12-19T10:01:00"
+
+
+def test_matches_event_id_has_partial_unique_index(conn):
+    indexes = {
+        row["name"]: row
+        for row in conn.execute("PRAGMA index_list(matches)").fetchall()
+    }
+    assert "idx_matches_event_id_unique" in indexes
+
+    row = _sample_row()
+    db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    with pytest.raises(Exception):
+        conn.execute(
+            "INSERT INTO matches(match_key,event_id) VALUES(?,?)",
+            ("another-key", "123"),
+        )
+
+
 def test_upsert_minute_slot_insert_then_update(conn):
     row = _sample_row()
     mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
