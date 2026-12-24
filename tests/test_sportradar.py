@@ -185,7 +185,8 @@ def test_persist_bundle_writes_match_stats_and_events(conn):
         "events_changed": 1,
     }
     saved = conn.execute(
-        "SELECT home, away, last_score, minute, sportradar_match_id FROM matches "
+        "SELECT home, away, last_score, minute, sportradar_match_id, "
+        "sportradar_metadata_json FROM matches "
         "WHERE sportradar_match_id='77872558'"
     ).fetchone()
     assert saved["home"] == "Karbalaa"
@@ -193,6 +194,8 @@ def test_persist_bundle_writes_match_stats_and_events(conn):
     assert saved["last_score"] == "0-0"
     assert saved["minute"] == "51"
     assert saved["sportradar_match_id"] == "77872558"
+    metadata = json.loads(saved["sportradar_metadata_json"])
+    assert metadata["coverage"]["liveodds"] is True
 
 
 def test_db_init_installs_sportradar_schema(tmp_path):
