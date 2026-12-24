@@ -24,7 +24,9 @@ def conn(tmp_path):
 
 def match_info(score_home=0):
     return {
-        "data": {
+        "doc": [{
+            "event": "match_info",
+            "data": {
             "_doc": "match_info",
             "match": {
                 "_id": 77872558,
@@ -39,26 +41,34 @@ def match_info(score_home=0):
             "tournament": {"name": "Stars League"},
             "season": {"name": "Stars League 26/27"},
             "coverage": {"hasstats": True, "liveodds": True, "scoutconnected": True},
-        }
+            }
+        }]
     }
 
 
 def stats_payload(home_attacks=76):
     return {
-        "data": {
-            "index": ["goalattempts", 125, 126, 1029, 1126],
-            "types": {"125": "İsabetli Şut", "1029": "Tehlikeli atak"},
-            "values": {
-                "home": {"goalattempts": 7, "1029": home_attacks, "attackperiod": "71/5"},
-                "away": {"goalattempts": 4, "1029": 34, "attackperiod": "59/8"},
-            },
-        }
+        "doc": [{
+            "data": {
+                "_doc": "details",
+                "_matchid": 77872558,
+                "teams": {"home": {"_id": 1184083}, "away": {"_id": 1441765}},
+                "index": ["goalattempts", 125, 126, 1029, 1126],
+                "types": {"125": "İsabetli Şut", "1029": "Tehlikeli atak"},
+                "values": {
+                    "goalattempts": {"name": "Gol girişimi", "value": {"home": 7, "away": 4}},
+                    "1029": {"name": "Tehlikeli atak", "value": {"home": home_attacks, "away": 34}},
+                    "attackperiod": {"name": "Atak dönemi", "value": {"home": "71/5", "away": "59/8"}},
+                },
+            }
+        }]
     }
 
 
 def timeline_payload(disabled=False, seconds=2906):
     return {
-        "data": {
+        "doc": [{
+            "data": {
             "match": {"_id": 77872558},
             "events": [
                 {
@@ -76,7 +86,8 @@ def timeline_payload(disabled=False, seconds=2906):
                 {"name": "malformed event without provider id", "time": 49},
                 None,
             ],
-        }
+            }
+        }]
     }
 
 
@@ -98,7 +109,7 @@ def test_normalize_match_info_rejects_missing_match_id():
 
 def test_stats_keep_period_strings_without_interpretation():
     result = sportradar.normalize_stats(stats_payload())
-    assert result["values"]["home"]["attackperiod"] == "71/5"
+    assert result["values"]["attackperiod"]["value"]["home"] == "71/5"
     assert result["types"]["1029"] == "Tehlikeli atak"
 
 
@@ -112,7 +123,7 @@ def test_store_stats_deduplicates_unchanged_and_keeps_changed_values(conn):
         "SELECT captured_at, payload_json FROM sportradar_stats_snapshots ORDER BY id"
     ).fetchall()
     assert [row["captured_at"] for row in rows] == ["t1", "t3"]
-    assert json.loads(rows[1]["payload_json"])["values"]["home"]["1029"] == 57
+    assert json.loads(rows[1]["payload_json"])["values"]["1029"]["value"]["home"] == 57
 
 
 def test_timeline_events_are_deduplicated_and_disabled_updates_are_saved(conn):
@@ -135,7 +146,7 @@ def test_timeline_events_are_deduplicated_and_disabled_updates_are_saved(conn):
 
 def test_persist_bundle_checks_match_ids_before_writing(conn):
     wrong_timeline = timeline_payload()
-    wrong_timeline["data"]["match"]["_id"] = 999
+    wrong_timeline["doc"][0]["data"]["match"]["_id"] = 999
     with pytest.raises(ValueError, match="maç kimlikleri farklı"):
         sportradar.persist_bundle(
             conn, match_info(), stats_payload(), wrong_timeline, "t1"
@@ -233,7 +244,7 @@ def test_capture_response_persists_all_three_live_feeds(conn):
 
 def test_capture_response_rejects_url_body_match_id_mismatch(conn):
     payload = match_info()
-    payload["data"]["match"]["_id"] = 123
+    payload["doc"][0]["data"]["match"]["_id"] = 123
     with pytest.raises(ValueError, match="kimlikleri farklı"):
         sportradar.capture_response(
             conn,
