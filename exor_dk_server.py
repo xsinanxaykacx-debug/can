@@ -140,6 +140,9 @@ IDDAA_HEADERS = {
 
 LOCK = threading.RLock()
 MATRIX = {}
+# match_info bazen ilk event feed turundan önce gelir; canonical satır açılınca
+# aynı payload bu satıra bağlanır. Ayrı maç tablosu oluşturulmaz.
+SPORTRADAR_PENDING_INFO = {}
 WS_MINUTES = {}
 FINISHED_EVENT_IDS = set()
 WS_STATUS = {
@@ -1914,6 +1917,7 @@ def _capture_sportradar_response(response):
         print(f"[SPORTRADAR DB] {feed} maç={match_id}: SQLite bağlantısı yok.")
         return
 
+    payload = None
     try:
         if int(status or 0) != 200:
             result = sportradar_mod.capture_response(
@@ -1935,6 +1939,12 @@ def _capture_sportradar_response(response):
             result = sportradar_mod.capture_response(
                 conn, response_url, status, payload, captured_at
             )
+        if feed == "match_info" and payload is not None and result and result.get("captured"):
+            with LOCK:
+                if result.get("match_saved"):
+                    SPORTRADAR_PENDING_INFO.pop(match_id, None)
+                else:
+                    SPORTRADAR_PENDING_INFO[match_id] = (payload, captured_at)
         if result and result.get("captured"):
             detail = (
                 f"istatistik_kaydedildi={result.get('stats_saved')}"
@@ -1974,6 +1984,13 @@ def _db_sync_match(conn, row, now_iso):
         return None
     try:
         match_id = dbmod.upsert_match(conn, row, now_iso)
+        provider_id = str(row.get("sportradar_match_id") or "").strip()
+        if provider_id:
+            pending = SPORTRADAR_PENDING_INFO.get(provider_id)
+            if pending:
+                payload, captured_at = pending
+                if sportradar_mod.store_match_info(conn, payload, captured_at):
+                    SPORTRADAR_PENDING_INFO.pop(provider_id, None)
         dk_map = row.get("dk") or {}
         for minute_key, slot in dk_map.items():
             if isinstance(slot, dict):
