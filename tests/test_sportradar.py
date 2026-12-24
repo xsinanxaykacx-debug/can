@@ -17,6 +17,21 @@ def conn(tmp_path):
     import sqlite3
     connection = sqlite3.connect(str(tmp_path / "sportradar.db"))
     connection.row_factory = sqlite3.Row
+    connection.execute("""
+        CREATE TABLE matches(
+            id INTEGER PRIMARY KEY, match_key TEXT UNIQUE, event_id TEXT,
+            sportradar_match_id TEXT, date TEXT, time TEXT, league TEXT,
+            home TEXT, away TEXT, last_score TEXT, minute TEXT, status TEXT,
+            active INTEGER, first_seen TEXT, last_seen TEXT
+        )
+    """)
+    connection.execute("""
+        INSERT INTO matches VALUES(
+            1, '2026-12-24|18:30|Karbalaa|Diyala FC', '3478537',
+            '77872558', '2026-12-24', '18:30', 'IQ · Irak Ligi',
+            'Karbalaa', 'Diyala FC', '0-1', '71', 'live', 1, 't0', 't0'
+        )
+    """)
     sportradar.init_schema(connection)
     yield connection
     connection.close()
@@ -153,7 +168,10 @@ def test_persist_bundle_checks_match_ids_before_writing(conn):
         sportradar.persist_bundle(
             conn, match_info(), stats_payload(), wrong_timeline, "t1"
         )
-    assert conn.execute("SELECT COUNT(*) FROM sportradar_matches").fetchone()[0] == 0
+    saved = conn.execute("SELECT event_id, sportradar_match_id, last_score FROM matches").fetchone()
+    assert saved["event_id"] == "3478537"
+    assert saved["sportradar_match_id"] == "77872558"
+    assert saved["last_score"] == "0-1"
 
 
 def test_persist_bundle_writes_match_stats_and_events(conn):
@@ -166,13 +184,14 @@ def test_persist_bundle_writes_match_stats_and_events(conn):
         "events_changed": 1,
     }
     saved = conn.execute(
-        "SELECT home_team, away_team, home_score, coverage_json "
-        "FROM sportradar_matches WHERE match_id='77872558'"
+        "SELECT home, away, last_score, minute, sportradar_match_id FROM matches "
+        "WHERE sportradar_match_id='77872558'"
     ).fetchone()
-    assert saved["home_team"] == "Karbalaa"
-    assert saved["away_team"] == "Diyala FC"
-    assert saved["home_score"] == 0
-    assert json.loads(saved["coverage_json"])["liveodds"] is True
+    assert saved["home"] == "Karbalaa"
+    assert saved["away"] == "Diyala FC"
+    assert saved["last_score"] == "0-0"
+    assert saved["minute"] == "51"
+    assert saved["sportradar_match_id"] == "77872558"
 
 
 def test_db_init_installs_sportradar_schema(tmp_path):
@@ -185,7 +204,8 @@ def test_db_init_installs_sportradar_schema(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).fetchall()
         }
-        assert "sportradar_matches" in names
+        assert "matches" in names
+        assert "sportradar_matches" not in names
         assert "sportradar_stats_snapshots" in names
         assert "sportradar_events" in names
     finally:
@@ -227,7 +247,7 @@ def test_capture_response_persists_all_three_live_feeds(conn):
     assert info_result["captured"] is True
     assert stats_result["stats_saved"] is True
     assert timeline_result["events_changed"] == 1
-    assert conn.execute("SELECT COUNT(*) FROM sportradar_matches").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM sportradar_stats_snapshots").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM sportradar_events").fetchone()[0] == 1
     feeds = {
@@ -253,7 +273,7 @@ def test_capture_response_rejects_url_body_match_id_mismatch(conn):
             "https://example.test/gismo/match_info/77872558?T=secret",
             200, payload, "t1",
         )
-    assert conn.execute("SELECT COUNT(*) FROM sportradar_matches").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
 
 
 def test_capture_response_records_http_errors_without_fake_data(conn):
