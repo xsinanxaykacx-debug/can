@@ -2823,7 +2823,7 @@ def _handle_ws_frame(payload):
                     if not slot.get("MIN"):
                         slot["MIN"] = _minute_display(minute_key)
                     captured_at = datetime.now().isoformat(timespec="milliseconds")
-                    if _append_ws_odds(slot, odds, captured_at):
+                    if _append_minute_odds(slot, odds, captured_at):
                         matrix_changed = True
                         evaluate_alarms_locked(row, slot, source="ws")
                         db_updates.append((row, minute_key, slot))
@@ -3570,8 +3570,8 @@ def _clear_current_minute_market_odds(slot):
         slot.pop(market, None)
 
 
-def _append_ws_odds(slot, odds, captured_at):
-    """Append only changed WebSocket prices while keeping the latest scalar odds."""
+def _append_minute_odds(slot, odds, captured_at):
+    """Append only changed prices within the same minute while keeping the latest scalar odds."""
     history = slot.setdefault("_odds_history", {})
     changed = False
     for market, raw_value in (odds or {}).items():
@@ -3595,7 +3595,7 @@ def _append_ws_odds(slot, odds, captured_at):
 
 
 def _market_export_value(slot, market):
-    """Return a minute's distinct WebSocket prices as a readable Excel/CSV string."""
+    """Return a minute's distinct observed prices as a readable Excel/CSV string."""
     history = (slot or {}).get("_odds_history") or {}
     series = history.get(market) or []
     values = []
@@ -4068,7 +4068,7 @@ def ingest(events, source_label="iddaa"):
 
             # Tek veri girişinin her başarılı turunda yalnız değişen fiyatı
             # aynı dakika hücresinin geçmişine ekle; son fiyat da slotta kalır.
-            _append_ws_odds(slot, parsed, now_iso)
+            _append_minute_odds(slot, parsed, now_iso)
 
             row["snapshots"].append({
                 "slot": f"DK{minute_key}",
