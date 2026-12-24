@@ -6,6 +6,7 @@ EXOR DK SQLite arşiv katmanı.
 """
 import json
 import os
+import re
 import sqlite3
 import threading
 from datetime import datetime
@@ -125,7 +126,7 @@ def connect(db_path):
                 break
             updates = []
             for item in batch:
-                match = re.fullmatch(r"(\\d+)(?:\\+(\\d+))?", str(item["minute_key"] or "").strip())
+                match = re.fullmatch(r"(\d+)(?:\+(\d+))?", str(item["minute_key"] or "").strip())
                 number = int(match.group(1)) + int(match.group(2) or 0) if match else None
                 if number is not None:
                     updates.append((number, item["id"]))

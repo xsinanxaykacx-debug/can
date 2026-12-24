@@ -785,3 +785,17 @@ def test_csv_export_client_verifies_server_filter_flags():
     assert "decodedQuery!==(q.value||'').trim()" in srv.HTML_PAGE
     assert "exportHideEnded!==(hideEnded.checked?'1':'0')" in srv.HTML_PAGE
     assert "exportOnlyGoal!==(onlyGoal.checked?'1':'0')" in srv.HTML_PAGE
+
+
+
+def test_clear_endpoint_never_deletes_sqlite_archive():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "exor_dk_server.py").read_text(encoding="utf-8")
+    start = source.index('elif path == "/api/clear":')
+    end = source.index('elif path == "/api/export":', start)
+    clear_handler = source[start:end]
+    assert "DELETE FROM matches" not in clear_handler
+    assert "DELETE FROM minute_slots" not in clear_handler
+    assert "DELETE FROM odds_snapshots" not in clear_handler
+    assert "SQLite maç, dakika ve oran arşivi korundu" in clear_handler
