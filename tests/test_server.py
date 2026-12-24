@@ -1071,7 +1071,14 @@ def test_fetch_iddaa_live_uses_one_match_feed_and_keeps_sportradar_id(monkeypatc
                     "min": 71,
                     "m": [{"st": 1, "sov": "", "o": [{"n": "1", "o": 2.5}]}],
                 }],
-                "sc": {"3478537": {"score": "0-1", "min": 71}},
+                "sc": {
+                    "3478537": {
+                        "sid": 1, "id": 3478537, "s": 3,
+                        "ht": {"r": 0, "c": 0},
+                        "at": {"r": 1, "c": 1},
+                        "min": 71,
+                    }
+                },
             }}
         raise AssertionError("Beklenmeyen ikinci maç/veri endpoint'i: " + url)
 
@@ -1089,3 +1096,5 @@ def test_fetch_iddaa_live_uses_one_match_feed_and_keeps_sportradar_id(monkeypatc
     assert events[0]["sportradar_match_id"] == "77872558"
     assert events[0]["home"] == "Karbalaa"
     assert events[0]["away"] == "Diyala FC"
+    assert srv._extract_live_score(events[0]) == "0-1"
+    assert events[0]["minute"] == "71"
