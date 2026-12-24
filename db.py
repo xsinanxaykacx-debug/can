@@ -206,6 +206,25 @@ def set_meta(conn, key, value):
 # MATCH
 # =========================================================
 
+def _auto_match_sportradar_event(conn, row, now_iso):
+    event_id = str(row.get("event_id") or "").strip()
+    if not event_id:
+        return
+    try:
+        import sportradar_matching
+        result = sportradar_matching.run_auto_matching(
+            conn, now_iso, event_id=event_id
+        )
+        if result["created"]:
+            print(
+                f"[SPORTRADAR EŞLEŞTİRME] event_id={event_id} "
+                f"otomatik_eşleşme={result['created']}"
+            )
+    except Exception as exc:
+        # Matching is supplementary; a matcher failure must not interrupt odds capture.
+        print(f"[SPORTRADAR EŞLEŞTİRME HATA] event_id={event_id}: {exc}")
+
+
 def upsert_match(conn, row, now_iso):
     """Matris satırını matches tablosuna yaz/güncelle, match_id döndür."""
     match_key = (
@@ -242,6 +261,7 @@ def upsert_match(conn, row, now_iso):
                 existing["id"],
             ),
         )
+        _auto_match_sportradar_event(conn, row, now_iso)
         return existing["id"]
 
     cur = conn.execute(
@@ -268,6 +288,7 @@ def upsert_match(conn, row, now_iso):
             now_iso,
         ),
     )
+    _auto_match_sportradar_event(conn, row, now_iso)
     return cur.lastrowid
 
 
