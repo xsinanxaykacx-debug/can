@@ -343,7 +343,7 @@ def test_stats_minute_histogram(conn):
     assert minute_keys == {"65", "66"}
 
 def test_get_match_history_returns_minute_slots_and_snapshots(conn):
-    row = _sample_row()
+    row = {**_sample_row(), "sportradar_match_id": "77872558"}
     mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
     for minute_key, slot in row["dk"].items():
         db.upsert_minute_slot(conn, mid, minute_key, slot, "2026-12-19T10:00:00")
@@ -357,9 +357,31 @@ def test_get_match_history_returns_minute_slots_and_snapshots(conn):
         {"MS1": "2,40", "MSX": "3,40"},
     )
 
+    conn.execute(
+        "UPDATE matches SET sportradar_metadata_json=? WHERE id=?",
+        ('{"coverage":{"liveodds":true}}', mid),
+    )
+    conn.execute("""
+        INSERT INTO sportradar_stats_snapshots(
+            match_id, captured_at, match_minute, period, payload_hash, payload_json
+        ) VALUES(?,?,?,?,?,?)
+    """, ("77872558", "2026-12-19T10:02:00", 66, "2", "hash-1", '{"values":{}}'))
+    conn.execute("""
+        INSERT INTO sportradar_events(
+            match_id, event_id, event_type, event_name, event_time,
+            event_seconds, team, disabled, injury_time, updated_uts,
+            payload_json, first_seen_at, last_seen_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    """, ("77872558", "goal-1", "goal", "Goal", 66, 3960,
+          "home", 0, None, None, '{"score":"1-0"}', "t1", "t1"))
+
     history = db.get_match_history(conn, row["date"] + "|" + row["time"] + "|" + row["home"] + "|" + row["away"])
     assert history is not None
     assert history["match"]["event_id"] == "123"
+    assert history["sportradar"]["match_id"] == "77872558"
+    assert history["sportradar"]["metadata"]["coverage"]["liveodds"] is True
+    assert len(history["sportradar"]["stats_snapshots"]) == 1
+    assert history["sportradar"]["events"][0]["event_id"] == "goal-1"
     assert len(history["minute_slots"]) == 2
     assert history["minute_slots"][0]["minute_key"] == "65"
     assert history["minute_slots"][0]["odds"]["MS1"] == "2,50"
