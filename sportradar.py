@@ -328,10 +328,11 @@ def capture_response(conn, url, http_status, payload, captured_at):
                 "captured": False, "reason": error}
 
     if feed == "match_info":
-        item = store_match_info(conn, payload, captured_at)
+        item = normalize_match_info(payload)
         body_match_id = item["match_id"]
         if body_match_id != url_match_id:
             raise ValueError("match_info URL ve gövde maç kimlikleri farklı")
+        store_match_info(conn, payload, captured_at)
         result = {"match_saved": True}
     elif feed == "match_detailsextended":
         row = conn.execute(
