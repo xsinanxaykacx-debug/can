@@ -4237,19 +4237,30 @@ def _excel_date_display(value):
     return raw
 
 
+def _minute_slot_time_display(slot):
+    """Return the capture time shown beneath each minute-group header."""
+    raw = str((slot or {}).get("ts") or "").strip()
+    if not raw:
+        return ""
+    if "T" in raw:
+        raw = raw.rsplit("T", 1)[-1]
+    return raw[:5] if re.match(r"^\\d{2}:\\d{2}", raw) else raw
+
+
 def _write_matrix_sheet(ws, rows):
     cols = [col for col in DK_COLS if col != "MIN"]
     minute_keys = FIXED_MINUTE_KEYS
 
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=7)
-    ws.cell(1, 1, "Mac Bilgisi").alignment = Alignment(horizontal="center")
+    ws.cell(1, 1, "Maç").alignment = Alignment(horizontal="center")
 
-    headers = ["Tarih", "Saat", "Lig", "Ev", "Dep", "Son_Skor", "DK"]
+    headers = ["Tarih", "Saat", "Lig", "Ev", "Dep", "Skor", "DK"]
     for idx, header in enumerate(headers, 1):
         ws.cell(2, idx, header).font = Font(bold=True)
 
     col = 8
     group_fill = PatternFill("solid", fgColor="D9E1F2")
+    time_fill = PatternFill("solid", fgColor="E9EEF5")
     for minute_key in minute_keys:
         ws.merge_cells(
             start_row=1, start_column=col,
@@ -4264,7 +4275,18 @@ def _write_matrix_sheet(ws, rows):
             ws.cell(2, col, market).font = Font(bold=True)
             col += 1
 
-    row_idx = 3
+    # Third header row records when that minute's first snapshot was captured.
+    col = 8
+    for minute_key in minute_keys:
+        timestamp = ""
+        for market in cols:
+            ws.cell(3, col, timestamp)
+            ws.cell(3, col).fill = time_fill
+            ws.cell(3, col).font = Font(italic=True, color="64748B")
+            ws.cell(3, col).alignment = Alignment(horizontal="center")
+            col += 1
+
+    row_idx = 4
     for row in rows:
         dk_map = row.get("dk") or {}
         minute_display = ""
@@ -4289,7 +4311,13 @@ def _write_matrix_sheet(ws, rows):
         col = 8
         for minute_key in minute_keys:
             slot = dk_map.get(minute_key, {})
+            timestamp = _minute_slot_time_display(slot)
             for market in cols:
+                if timestamp:
+                    time_cell = ws.cell(3, col, timestamp)
+                    time_cell.fill = time_fill
+                    time_cell.font = Font(italic=True, color="64748B")
+                    time_cell.alignment = Alignment(horizontal="center")
                 raw = (
                     slot.get(market, "")
                     if market == "SK"
@@ -4306,11 +4334,12 @@ def _write_matrix_sheet(ws, rows):
                             )
                             cell.number_format = "0.00"
                         except (ValueError, TypeError):
+                            # Multiple prices in one minute are intentionally text.
                             ws.cell(row_idx, col, str(raw))
                 col += 1
         row_idx += 1
 
-    ws.freeze_panes = "H3"
+    ws.freeze_panes = "H4"
     ws.auto_filter.ref = ws.dimensions
     widths = {"A": 13, "B": 10, "C": 27, "D": 24, "E": 24, "F": 12, "G": 10}
     for column, width in widths.items():
