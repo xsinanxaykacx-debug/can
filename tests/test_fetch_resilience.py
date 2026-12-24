@@ -90,7 +90,7 @@ def test_empty_successful_poll_does_not_mark_existing_matches_inactive(
         conn.close()
 
 
-def test_partial_two_endpoint_failure_raises_instead_of_returning_partial_feed(
+def test_single_live_feed_failure_raises_instead_of_returning_partial_data(
     monkeypatch, tmp_path,
 ):
     calls = []
@@ -99,9 +99,7 @@ def test_partial_two_endpoint_failure_raises_instead_of_returning_partial_feed(
         calls.append(url)
         if "competitions" in url:
             return {"data": []}
-        if "type=1" in url:
-            return {"data": {"events": [_event()]}}
-        raise OSError("simulated endpoint timeout")
+        raise OSError("simulated live feed timeout")
 
     monkeypatch.setattr(srv, "http_json", fake_http_json)
     monkeypatch.setattr(srv, "DEBUG_PATH", str(tmp_path / "debug.json"))
@@ -109,7 +107,10 @@ def test_partial_two_endpoint_failure_raises_instead_of_returning_partial_feed(
     with pytest.raises(RuntimeError, match="eksik veya erişilemedi"):
         srv.fetch_iddaa_live()
 
-    assert len(calls) == 3
+    event_calls = [url for url in calls if "/sportsbook/events" in url]
+    assert event_calls == [
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0"
+    ]
 
 
 def test_malformed_event_payload_is_not_treated_as_empty_success(monkeypatch):
