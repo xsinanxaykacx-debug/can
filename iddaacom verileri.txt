@@ -1,0 +1,3389 @@
+Request URL
+https://sportsbookv2.iddaa.com/sportsbook/get_market_config
+Request method
+GET
+Status code
+200 OK
+Remote address
+212.102.38.109:443
+Referrer policy
+strict-origin-when-cross-origin
+access-control-allow-credentials
+true
+access-control-allow-headers
+Content-Type, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-File-Name
+access-control-allow-methods
+POST,GET,PUT,PATCH,DELETE,OPTIONS
+access-control-allow-origin
+*
+age
+26
+allow
+GET, OPTIONS
+cache-control
+no-cache, no-store, max-age=0, must-revalidate
+content-encoding
+gzip
+content-type
+application/json; charset=utf-8
+date
+Thu, 24 Dec 2026 17:48:41 GMT
+expires
+Mon, 01 Jan 1990 00:00:00 GMT
+pragma
+no-cache
+server
+MerlinCDN
+vary
+Origin
+via
+HTTP/2.0 Merlin CDN
+x-cache-status
+HIT
+x-edge
+200g-prg-dp-s06
+x-midtier
+tr-ist-sh-s14
+:authority
+sportsbookv2.iddaa.com
+:method
+GET
+:path
+/sportsbook/get_market_config
+:scheme
+https
+accept
+application/json, text/plain, */*
+accept-encoding
+gzip, deflate, br, zstd
+accept-language
+tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7
+cache-control
+no-cache
+client-transaction-id
+05d3e3d8-6c96-413f-850b-fc4827efb86d
+origin
+https://www.iddaa.com
+platform
+mobile-web
+pragma
+no-cache
+priority
+u=1, i
+referer
+https://www.iddaa.com/
+sec-ch-ua
+"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+sec-ch-ua-mobile
+?1
+sec-ch-ua-platform
+"iOS"
+sec-fetch-dest
+empty
+sec-fetch-mode
+cors
+sec-fetch-site
+same-site
+timestamp
+1798134519759
+user-agent
+Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1
+
+
+
+
+
+
+
+
+
+
+
+
+
+isSuccess: true, data: {m: {2_821: {i: 1, n: "2. Yarı Karşılıklı Gol",…},…},…}, message: ""}
+data
+: 
+{m: {2_821: {i: 1, n: "2. Yarı Karşılıklı Gol",…},…},…}
+dmg
+: 
+{1: {i: 1, n: "Dakika Bazlı", p: 5, st: 1, sg: [86, 87, 77, 78], iv: true},…}
+1
+: 
+{i: 1, n: "Dakika Bazlı", p: 5, st: 1, sg: [86, 87, 77, 78], iv: true}
+2
+: 
+{i: 2, n: "Taraf", p: 1, st: 1, sg: [2, 85], iv: true}
+3
+: 
+{i: 3, n: "Kombo", p: 3, st: 1, sg: [4], iv: true}
+4
+: 
+{i: 4, n: "Alt/Üst", p: 2, st: 1, sg: [5, 90, 89], iv: true}
+5
+: 
+{i: 5, n: "Goller", p: 7, st: 1, sg: [7, 80], iv: true}
+6
+: 
+{i: 6, n: "Skor", p: 10, st: 1, sg: [9, 88], iv: true}
+7
+: 
+{i: 7, n: "Korner/Kart", p: 11, st: 1, sg: [10, 11], iv: true}
+9
+: 
+{i: 9, n: "Kim Kazanır", p: 1, st: 2, sg: [13, 14, 15, 16, 17], iv: true}
+10
+: 
+{i: 10, n: "Alt/Üst", p: 2, st: 2, sg: [18, 19, 20], iv: true}
+11
+: 
+{i: 11, n: "Diğer", p: 6, st: 2, sg: [21], iv: true}
+12
+: 
+{i: 12, n: "Tümü", p: 1, st: 5, sg: [22, 23, 24], iv: false}
+13
+: 
+{i: 13, n: "Tümü", p: 1, st: 23, sg: [25, 26, 27, 63, 64], iv: false}
+14
+: 
+{i: 14, n: "Kim Kazanır", p: 1, st: 4, sg: [28, 29, 47], iv: true}
+15
+: 
+{i: 15, n: "Alt/Üst", p: 2, st: 4, sg: [30, 45], iv: true}
+16
+: 
+{i: 16, n: "Goller", p: 3, st: 4, sg: [31, 46], iv: true}
+17
+: 
+{i: 17, n: "Oyuncu", p: 6, st: 1, sg: [32, 79, 51], iv: true}
+18
+: 
+{i: 18, n: "Özel", p: 9, st: 1, sg: [44], iv: true}
+19
+: 
+{i: 19, n: "Takım", p: 8, st: 1, sg: [73], iv: true}
+23
+: 
+{i: 23, n: "Kim Kazanır", p: 1, st: 137, sg: [37, 52], iv: true}
+24
+: 
+{i: 24, n: "Kim Kazanır", p: 1, st: 153, sg: [39, 56, 57, 58, 62], iv: true}
+26
+: 
+{i: 26, n: "Sayı", p: 3, st: 2, sg: [40], iv: true}
+27
+: 
+{i: 27, n: "Tümü", p: 1, st: 6, sg: [41, 42, 43], iv: false}
+28
+: 
+{i: 28, n: "Kombo", p: 4, st: 4, sg: [48], iv: true}
+29
+: 
+{i: 29, n: "Oyuncu", p: 4, st: 2, sg: [49], iv: true}
+30
+: 
+{i: 30, n: "Özel", p: 5, st: 2, sg: [50], iv: true}
+31
+: 
+{i: 31, n: "Alt/Üst", p: 2, st: 137, sg: [53, 54], iv: true}
+32
+: 
+{i: 32, n: "Goller", p: 3, st: 137, sg: [55], iv: true}
+33
+: 
+{i: 33, n: "Alt/Üst", p: 2, st: 153, sg: [59, 60, 61], iv: true}
+35
+: 
+{i: 35, n: "Alt/Üst", p: 2, st: 16, sg: [67, 70, 68], iv: true}
+36
+: 
+{i: 36, n: "Kim Kazanır", p: 1, st: 16, sg: [65, 71, 69, 66], iv: true}
+37
+: 
+{i: 37, n: "Skor", p: 3, st: 16, sg: [72], iv: true}
+39
+: 
+{i: 39, n: "Devre", p: 4, st: 1, sg: [81, 82, 83, 84], iv: true}
+dmsg
+: 
+{2: {i: 2, n: "Taraf", p: 1, mg: 2,…}, 4: {i: 4, n: "Kombo", p: 1, mg: 3,…},…}
+2
+: 
+{i: 2, n: "Taraf", p: 1, mg: 2,…}
+4
+: 
+{i: 4, n: "Kombo", p: 1, mg: 3,…}
+5
+: 
+{i: 5, n: "Maç Sonucu Alt/Üst", p: 1, mg: 4,…}
+7
+: 
+{i: 7, n: "Karşılıklı Gol / Toplam", p: 1, mg: 5,…}
+9
+: 
+{i: 9, n: "Maç Skoru", p: 1, mg: 6, m: ["2_86", "4_252", "4_868"], iv: true, il: false}
+10
+: 
+{i: 10, n: "Korner", p: 1, mg: 7,…}
+11
+: 
+{i: 11, n: "Kart", p: 2, mg: 7,…}
+13
+: 
+{i: 13, n: "Maç Sonucu", p: 1, mg: 9, m: ["1_2", "2_111", "2_105", "2_622", "2_104", "4_71", "4_186"],…}
+14
+: 
+{i: 14, n: "Handikaplı Maç Sonucu", p: 2, mg: 9, m: ["2_113", "4_286"], iv: true, il: false}
+15
+: 
+{i: 15, n: "Yarı Sonucu", p: 3, mg: 9, m: ["2_621", "4_606"], iv: true, il: false}
+16
+: 
+{i: 16, n: "Handikaplı 1. Yarı Sonucu", p: 4, mg: 9, m: ["2_115", "4_794"], iv: true, il: false}
+17
+: 
+{i: 17, n: "Periyot Sonucu", p: 5, mg: 9, m: ["2_776", "2_867", "2_868", "4_769", "4_768", "4_795"],…}
+18
+: 
+{i: 18, n: "Maç Sonucu Alt/Üst", p: 2, mg: 10,…}
+19
+: 
+{i: 19, n: "Yarı Alt/Üst", p: 2, mg: 10, m: ["2_746", "2_747", "2_116", "4_64"], iv: true, il: false}
+20
+: 
+{i: 20, n: "Periyot Alt/Üst", p: 3, mg: 10, m: ["2_777", "2_869", "2_870", "4_770", "4_796", "4_797"],…}
+21
+: 
+{i: 21, n: "Diğer", p: 6, mg: 11, m: [], iv: false, il: false}
+22
+: 
+{i: 22, n: "Kim Kazanır", p: 1, mg: 12,…}
+23
+: 
+{i: 23, n: "Alt/Üst", p: 2, mg: 12,…}
+24
+: 
+{i: 24, n: "Setler", p: 3, mg: 12,…}
+25
+: 
+{i: 25, n: "Kim Kazanır", p: 1, mg: 13,…}
+26
+: 
+{i: 26, n: "Alt/Üst", p: 2, mg: 13, m: ["2_217", "4_18", "4_774"], iv: true, il: false}
+27
+: 
+{i: 27, n: "Setler", p: 3, mg: 13,…}
+28
+: 
+{i: 28, n: "Maç Sonucu", p: 1, mg: 14,…}
+29
+: 
+{i: 29, n: "Periyot Sonucu", p: 2, mg: 14,…}
+30
+: 
+{i: 30, n: "Maç Sonucu Alt/Üst", p: 2, mg: 15,…}
+31
+: 
+{i: 31, n: "Goller", p: 3, mg: 16,…}
+32
+: 
+{i: 32, n: "Oyuncu Gol", p: 1, mg: 17,…}
+38
+: 
+{i: 38, n: "Maç Sonucu", p: 1, mg: 23,…}
+39
+: 
+{i: 39, n: "Maç Sonucu", p: 1, mg: 24, m: ["2_888", "4_786"], iv: true, il: true}
+40
+: 
+{i: 40, n: "Sayı", p: 5, mg: 26,…}
+41
+: 
+{i: 41, n: "Kim Kazanır", p: 1, mg: 27,…}
+42
+: 
+{i: 42, n: "Goller", p: 2, mg: 27, m: ["2_184", "4_133", "4_810", "4_811"], iv: true, il: true}
+43
+: 
+{i: 43, n: "Alt/Üst", p: 3, mg: 27,…}
+44
+: 
+{i: 44, n: "Karşılaşma Özel Bahisleri", p: 1, mg: 18,…}
+45
+: 
+{i: 45, n: "Periyot Sonucu Alt/Üst", p: 3, mg: 15, m: ["2_780", "4_771"], iv: true, il: true}
+46
+: 
+{i: 46, n: "Periyot", p: 4, mg: 16, m: ["2_779", "2_782", "2_785", "4_646", "4_651", "4_652"],…}
+47
+: 
+{i: 47, n: "Skor", p: 3, mg: 14, m: ["2_125", "4_283"], iv: true, il: true}
+48
+: 
+{i: 48, n: "Kombo", p: 1, mg: 28, m: ["2_618", "4_620", "4_621", "4_644"], iv: true, il: true}
+49
+: 
+{i: 49, n: "Oyuncu", p: 3, mg: 29,…}
+50
+: 
+{i: 50, n: "Özel", p: 4, mg: 30,…}
+51
+: 
+{i: 51, n: "Oyuncu İstatistik", p: 3, mg: 17,…}
+52
+: 
+{i: 52, n: "İlk Yarı Sonucu", p: 2, mg: 23, m: ["4_783", "4_921", "4_819", "4_820", "4_922"], iv: true,…}
+53
+: 
+{i: 53, n: "Maç Sonucu Alt/Üst", p: 3, mg: 31, m: ["2_887", "4_780", "4_781", "4_782"], iv: true,…}
+54
+: 
+{i: 54, n: "İlk Yarı Alt/Üst", p: 4, mg: 31, m: ["4_784", "4_821", "4_822"], iv: true, il: true}
+55
+: 
+{i: 55, n: "Goller", p: 5, mg: 32, m: ["4_815", "4_816", "4_817", "4_818"], iv: false, il: true}
+56
+: 
+{i: 56, n: "Yarı Sonucu", p: 2, mg: 24, m: ["4_785"], iv: true, il: true}
+57
+: 
+{i: 57, n: "Handikaplı Maç Sonucu", p: 3, mg: 24, m: ["4_825"], iv: true, il: true}
+58
+: 
+{i: 58, n: "Handikaplı 1.Yarı Sonucu", p: 4, mg: 24, m: ["4_823"], iv: true, il: true}
+59
+: 
+{i: 59, n: "Maç Sonucu Alt/Üst", p: 5, mg: 33, m: ["4_787", "4_826", "4_827"], iv: true, il: true}
+60
+: 
+{i: 60, n: "Yarı Alt/Üst", p: 6, mg: 33, m: ["4_824"], iv: true, il: true}
+61
+: 
+{i: 61, n: "Periyot Alt/Üst", p: 7, mg: 33, m: ["4_789", "4_924", "4_925"], iv: true, il: true}
+62
+: 
+{i: 62, n: "Periyot Sonucu", p: 8, mg: 24, m: ["4_828", "4_923"], iv: true, il: true}
+63
+: 
+{i: 63, n: "Oyuncu", p: 4, mg: 13, m: ["2_906", "2_907", "2_908"], iv: true, il: false}
+64
+: 
+{i: 64, n: "Özel", p: 5, mg: 13, m: ["2_909", "2_910", "2_911"], iv: true, il: false}
+65
+: 
+{i: 65, n: "Maç Sonucu", p: 1, mg: 36, m: ["2_875", "2_880", "4_903"], iv: true, il: true}
+66
+: 
+{i: 66, n: "Çeyrek Sonucu", p: 4, mg: 36, m: ["4_915", "4_917"], iv: true, il: true}
+67
+: 
+{i: 67, n: "Maç Sonucu Alt/Üst", p: 1, mg: 35,…}
+68
+: 
+{i: 68, n: "Çeyrek Alt/Üst", p: 3, mg: 35, m: ["4_916", "4_918", "4_919"], iv: true, il: true}
+69
+: 
+{i: 69, n: "Yarı Sonucu", p: 3, mg: 36, m: ["2_881", "2_883", "4_910", "4_912"], iv: true, il: true}
+70
+: 
+{i: 70, n: "İlk Yarı Alt/Üst", p: 2, mg: 35, m: ["2_882", "4_911", "4_913", "4_914"], iv: true,…}
+71
+: 
+{i: 71, n: "Handikaplı Maç Sonucu", p: 2, mg: 36, m: ["2_876", "4_905"], iv: true, il: true}
+72
+: 
+{i: 72, n: "Skor", p: 1, mg: 37, m: ["4_906", "4_907"], iv: true, il: true}
+73
+: 
+{i: 73, n: "Takım", p: 1, mg: 19,…}
+77
+: 
+{i: 77, n: "Korner", p: 3, mg: 1, m: ["4_763", "4_764", "4_863", "4_864"], iv: true, il: true}
+78
+: 
+{i: 78, n: "Kart", p: 4, mg: 1, m: ["4_765", "4_766", "4_866", "4_865"], iv: true, il: true}
+79
+: 
+{i: 79, n: "Oyuncu Kart", p: 2, mg: 17, m: ["2_794", "2_795", "2_944", "2_945", "4_938"], iv: true,…}
+80
+: 
+{i: 80, n: "Yarı Bazlı Goller", p: 2, mg: 5,…}
+81
+: 
+{i: 81, n: "Yarı Sonucu", p: 1, mg: 39,…}
+82
+: 
+{i: 82, n: "Yarı Alt/Üst", p: 2, mg: 39, m: ["2_60", "2_722", "2_723", "4_63", "4_737", "4_738"],…}
+83
+: 
+{i: 83, n: "Yarı Golleri", p: 3, mg: 39,…}
+84
+: 
+{i: 84, n: "Yarı Kombo", p: 4, mg: 39, m: ["2_724", "2_699", "4_739", "4_709"], iv: true, il: true}
+85
+: 
+{i: 85, n: "Tur / Uzatma", p: 2, mg: 2, m: ["2_725", "2_42", "2_10", "4_740", "4_27"], iv: true,…}
+86
+: 
+{i: 86, n: "Sonuç / Skor", p: 1, mg: 1, m: ["4_759", "4_761", "4_859"], iv: true, il: true}
+87
+: 
+{i: 87, n: "Gol", p: 2, mg: 1, m: ["4_760", "4_762", "4_860", "4_861"], iv: true, il: true}
+88
+: 
+{i: 88, n: "Yarı Skoru", p: 2, mg: 6, m: ["2_717", "2_718", "4_728", "4_867"], iv: true, il: true}
+89
+: 
+{i: 89, n: "Kombo Alt/Üst", p: 3, mg: 4, m: ["2_7", "2_700", "2_724", "4_739"], iv: true, il: true}
+90
+: 
+{i: 90, n: "Yarı Alt/Üst", p: 2, mg: 4, m: ["2_60", "2_722", "2_723", "4_63", "4_737", "4_738"],…}
+m
+: 
+{2_821: {i: 1, n: "2. Yarı Karşılıklı Gol",…},…}
+1_1
+: 
+{i: 959, n: "Maç Sonucu",…}
+1_2
+: 
+{i: 950, n: "Maç Sonucu (Uzt. Dahil)", d: "Karşılaşmanın galibinin tahmin edildiği oyun türüdür.",…}
+1_5
+: 
+{i: 765, n: "Baõa Baõ", il: false, mt: 1, mmdv: 1, mmlv: 999, p: 1, st: 11, mst: 5, mdv: 1, mlv: 1,…}
+1_9
+: 
+{i: 994, n: "Maç Sonucu", d: "Maçı hangi oyuncunun kazanacağının tahminine dayalı oyun türüdür.",…}
+1_10
+: 
+{i: 965, n: "Maç Sonucu", d: "Karşılaşmanın galibinin tahmin edildiği oyun türüdür.", il: false, mt: 1,…}
+1_15
+: 
+{i: 970, n: "Maç Sonucu", il: false, mt: 1, mmdv: 1, mmlv: 1, p: 1, st: 19, mst: 15, mdv: 101,…}
+1_16
+: 
+{i: 998, n: "Maç Sonucu", il: false, mt: 1, mmdv: 2, mmlv: 2, p: 1, st: 6, mst: 16, mdv: 102, mlv: 102,…}
+1_21
+: 
+{i: 1025, n: "Maç Sonucu", il: false, mt: 1, mmdv: 2, mmlv: 2, p: 1, st: 4, mst: 21, mdv: 102,…}
+1_770
+: 
+{i: 1219, n: "Maç Sonucu", il: false, mt: 1, mmdv: 2, mmlv: 2, p: 1, st: 998, mst: 770, mdv: 102,…}
+1_800
+: 
+{i: 791, n: "Maç Sonucu", d: "Maç Sonucu", il: false, mt: 1, mmdv: 1, mmlv: 999, p: 1, st: 998,…}
+1_801
+: 
+{i: 797, n: "Maç Sonucu", il: false, mt: 1, mmdv: 1, mmlv: 999, p: 1, st: 998, mst: 801, mdv: 1,…}
+2_1
+: 
+{i: 537, n: "Handicap 0:1", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 1, mdv: 1, mlv: 1,…}
+2_3
+: 
+{i: 1112, n: "Oyuncu İlk Golü Atar",…}
+2_4
+: 
+{i: 978, n: "Toplam Gol",…}
+2_5
+: 
+{i: 513, n: "1. Yarı Skoru", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 5, mdv: 1, mlv: 1,…}
+2_6
+: 
+{i: 1012, n: "Hangi Yarıda Daha Fazla Gol Olur",…}
+2_7
+: 
+{i: 957, n: "Maç Sonucu ve Alt/Üst {0}",…}
+2_8
+: 
+{i: 515, n: "Matchflow", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 8, mdv: 1, mlv: 1,…}
+2_9
+: 
+{i: 520, n: "1. Yarı Tek/Çift", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 9, mdv: 1,…}
+2_10
+: 
+{i: 1117, n: "Uzatma Evet / Hayır",…}
+2_11
+: 
+{i: 976, n: "Hangi Takım Kaç Farkla Kazanır?",…}
+2_12
+: 
+{i: 1062, n: "Oyuncu Gol Atar",…}
+2_17
+: 
+{i: 1050, n: "Kırmızı Kart Olur Mu", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 1, st: 1, mst: 17,…}
+2_18
+: 
+{i: 554, n: "1st Half - Player sent off?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 18,…}
+2_31
+: 
+{i: 556, n: "Home Team Player Sent Off", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 31,…}
+2_32
+: 
+{i: 560, n: "1st Half - Home Team Player Sent Off", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_33
+: 
+{i: 555, n: "Away Team Player Sent Off", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 33,…}
+2_34
+: 
+{i: 592, n: "1st Half - Away Team Player Sent Off", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_35
+: 
+{i: 500, n: "Total Goals (exact)", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 35, mdv: 1,…}
+2_36
+: 
+{i: 1014, n: "2. Yarı Sonucu",…}
+2_37
+: 
+{i: 530, n: "2nd Half Asian Total 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 37,…}
+2_39
+: 
+{i: 514, n: "HT/FT Correct Score", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 39, mdv: 1,…}
+2_40
+: 
+{i: 558, n: "Overtime + goal", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 40, mdv: 1,…}
+2_41
+: 
+{i: 559, n: "Penalty shoot out?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 41, mdv: 1,…}
+2_42
+: 
+{i: 1148, n: "Tur Atlama Yöntemi",…}
+2_43
+: 
+{i: 974, n: "Ev Sahibi Gol Yemeden Bitirir",…}
+2_44
+: 
+{i: 981, n: "Deplasman Gol Yemeden Bitirir",…}
+2_45
+: 
+{i: 982, n: "Hangi Takım Gol Atar",…}
+2_46
+: 
+{i: 1052, n: "1st Half - Total Goals", il: false, mt: 2, mmdv: 2, mmlv: 2, p: 999, st: 1, mst: 46,…}
+2_47
+: 
+{i: 1054, n: "2nd Half - Total Goals", il: false, mt: 2, mmdv: 2, mmlv: 2, p: 999, st: 1, mst: 47,…}
+2_48
+: 
+{i: 1097, n: "Toplam Korner Sayısı Alt/Üst {0}",…}
+2_49
+: 
+{i: 1093, n: "1. Yarı Toplam Korner Sayısı Alt/Üst {0}",…}
+2_50
+: 
+{i: 542, n: "Corner Handicap -1,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 50, mdv: 1,…}
+2_51
+: 
+{i: 543, n: "1st Half - Corner Handicap {0}", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_52
+: 
+{i: 1096, n: "Kim Daha Çok Korner Kullanır",…}
+2_53
+: 
+{i: 1094, n: "1. Yarı Kim Daha Çok Korner Kullanır",…}
+2_54
+: 
+{i: 550, n: "Corner Odd Even", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 54, mdv: 1,…}
+2_55
+: 
+{i: 546, n: "1st Half Corner Odd Even", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 55,…}
+2_56
+: 
+{i: 1051, n: "İlk Korneri Kim Kullanır",…}
+2_57
+: 
+{i: 548, n: "1st Half First Corner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 57,…}
+2_58
+: 
+{i: 551, n: "Home team Number of Corners", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 58,…}
+2_59
+: 
+{i: 545, n: "1st Half - Home team Number of Corners", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_60
+: 
+{i: 1011, n: "1. Yarı Alt/Üst {0}",…}
+2_61
+: 
+{i: 501, n: "2nd Half - Totals 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 61,…}
+2_62
+: 
+{i: 552, n: "Last Corner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 62, mdv: 1, mlv: 1,…}
+2_63
+: 
+{i: 547, n: "1st Half - Last Corner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 63,…}
+2_64
+: 
+{i: 549, n: "Away team Number of Corners", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 64,…}
+2_65
+: 
+{i: 544, n: "1st Half - Away team Number of Corners", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_66
+: 
+{i: 512, n: "Last team to score", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 66, mdv: 1,…}
+2_67
+: 
+{i: 1098, n: "Toplam Korner Aralığı",…}
+2_68
+: 
+{i: 1095, n: "1. Yarı Toplam Korner Aralığı",…}
+2_69
+: 
+{i: 1016, n: "Ev Sahibi Her İki Yarıyı Kazanır",…}
+2_70
+: 
+{i: 510, n: "Home to win either half?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 70,…}
+2_71
+: 
+{i: 508, n: "Home to score in both halves?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_72
+: 
+{i: 1015, n: "Deplasman Her İki Yarıyı Kazanır",…}
+2_73
+: 
+{i: 511, n: "Away to win either half?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 73,…}
+2_74
+: 
+{i: 509, n: "Away to score in both halves?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_75
+: 
+{i: 504, n: "Both halves over 1.5?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 75,…}
+2_76
+: 
+{i: 505, n: "Both halves under 1.5?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 76,…}
+2_77
+: 
+{i: 991, n: "1. Yarı Çifte Şans",…}
+2_78
+: 
+{i: 524, n: "1st Half Draw no Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 78, mdv: 1,…}
+2_79
+: 
+{i: 536, n: "First goal interval 10 min", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 79,…}
+2_80
+: 
+{i: 535, n: "First goal interval 15 min", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 80,…}
+2_81
+: 
+{i: 533, n: "First 10 minutes -3 way", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 81,…}
+2_82
+: 
+{i: 506, n: "1st Half - Both Teams to score", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_83
+: 
+{i: 507, n: "2nd Half - Both Teams to score", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_84
+: 
+{i: 1009, n: "Ev Sahibi Hangi Yarıda Daha Fazla Gol Atar",…}
+2_85
+: 
+{i: 1013, n: "Deplasman Hangi Yarıda Daha Fazla Gol Atar",…}
+2_86
+: 
+{i: 977, n: "Maç Skoru",…}
+2_87
+: 
+{i: 992, n: "İlk Golü Hangi Takım Atar",…}
+2_88
+: 
+{i: 990, n: "1. Yarı Sonucu",…}
+2_89
+: 
+{i: 962, n: "Karşılıklı Gol",…}
+2_90
+: 
+{i: 1010, n: "1. Yarı / Maç Sonucu",…}
+2_91
+: 
+{i: 961, n: "Tek / Çift",…}
+2_92
+: 
+{i: 963, n: "Çifte Şans",…}
+2_93
+: 
+{i: 534, n: "Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 93, mdv: 1, mlv: 1,…}
+2_94
+: 
+{i: 502, n: "Goals home team", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 94, mdv: 1,…}
+2_95
+: 
+{i: 503, n: "Goals away team", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 95, mdv: 1,…}
+2_96
+: 
+{i: 531, n: "Asian Handicaps -0,25", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 96,…}
+2_97
+: 
+{i: 532, n: "Asian Totals 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 97, mdv: 1,…}
+2_98
+: 
+{i: 516, n: "1st Half - Asian Handicaps -0,25", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_99
+: 
+{i: 518, n: "1st Half - Asian Totals 1,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 99,…}
+2_100
+: 
+{i: 960, n: "Handikaplı Maç Sonucu {h}",…}
+2_101
+: 
+{i: 958, n: "Alt/Üst {0}", d: "Karşılaşmada atılacak toplam golün tahmin edildiği oyun türüdür.",…}
+2_102
+: 
+{i: 539, n: "Totals 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 102, mdv: 1, mlv: 1,…}
+2_103
+: 
+{i: 596, n: "1st Half Odd/Even Points", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2, mst: 103,…}
+2_104
+: 
+{i: 953, n: "Uzatma Evet / Hayır", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 900, st: 2, mst: 104,…}
+2_105
+: 
+{i: 984, n: "Hangi Takım Kaç Farkla Kazanır? (Uzt. Dahil)",…}
+2_106
+: 
+{i: 428, n: "1st Half - Draw no bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2, mst: 106,…}
+2_107
+: 
+{i: 985, n: "Hangi Çeyrekte Daha Çok Sayı Olur",…}
+2_108
+: 
+{i: 593, n: "Result at end of the fourth quarter?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2,…}
+2_109
+: 
+{i: 598, n: "Total Margin - NBA-ranges", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2, mst: 109,…}
+2_110
+: 
+{i: 595, n: "Total Margin - Regular-ranges", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2,…}
+2_111
+: 
+{i: 951, n: "1. Yarı / Maç Sonucu",…}
+2_112
+: 
+{i: 597, n: "Odd/Even Goals", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2, mst: 112, mdv: 1,…}
+2_113
+: 
+{i: 955, n: "Handikaplı Maç Sonucu (Uzt. Dahil) {h}",…}
+2_114
+: 
+{i: 952, n: "Toplam Sayı Alt/Üst (Uzt. Dahil) {0}",…}
+2_115
+: 
+{i: 989, n: "Handikaplı 1. Yarı Sonucu {h}",…}
+2_116
+: 
+{i: 1033, n: "1. Yarı Toplam Sayı Alt/Üst {0}",…}
+2_117
+: 
+{i: 594, n: "Totals 155,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 2, mst: 117, mdv: 1,…}
+2_125
+: 
+{i: 1109, n: "Maç Skoru", d: "Buz hokeyinde bir maçın maç skorunun tahmin edildiği oyun türüdür.",…}
+2_126
+: 
+{i: 1149, n: "İlk Periyot Sonucu", d: "İlk periyot sonucunun tahmin edildiği oyundur.", il: false,…}
+2_127
+: 
+{i: 1151, n: "Üçüncü Periyot Sonucu",…}
+2_128
+: 
+{i: 460, n: "İlk Periyot Altı/Üstü 1,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 128,…}
+2_129
+: 
+{i: 473, n: "İkinci Periyot Altı/Üstü 1,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4,…}
+2_130
+: 
+{i: 480, n: "Üçüncü Periyot Altı/Üstü 1,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4,…}
+2_131
+: 
+{i: 455, n: "İlk Periyot Çifte Şans", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 131,…}
+2_132
+: 
+{i: 457, n: "İkinci Periyot Çifte Şans", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 132,…}
+2_133
+: 
+{i: 459, n: "Üçüncü Periyot Çifte Şans", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 133,…}
+2_134
+: 
+{i: 482, n: "Tek/Çift (Uzatmalar ve Penaltılar Dahil)",…}
+2_135
+: 
+{i: 1144, n: "Hangi Periyotta Daha Fazla Gol Olur",…}
+2_136
+: 
+{i: 481, n: "Son Golü Hangi Takım Atar",…}
+2_137
+: 
+{i: 1150, n: "İkinci Periyot Sonucu",…}
+2_138
+: 
+{i: 466, n: "İlk Periyot Tek/Çift", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 138,…}
+2_139
+: 
+{i: 472, n: "İkinci Periyot Tek/Çift", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 139,…}
+2_140
+: 
+{i: 479, n: "Üçüncü Periyot Tek/Çift", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 140,…}
+2_141
+: 
+{i: 462, n: "1st Period - Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 141,…}
+2_142
+: 
+{i: 468, n: "2nd Period - Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 142,…}
+2_143
+: 
+{i: 475, n: "3rd Period - Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 143,…}
+2_144
+: 
+{i: 467, n: "İkinci Periyot Karşılıklı Gol", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4,…}
+2_145
+: 
+{i: 474, n: "Üçüncü Periyot Karşılıklı Gol", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4,…}
+2_146
+: 
+{i: 464, n: "İlk Periyot Handikap -0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 146,…}
+2_147
+: 
+{i: 470, n: "İkinci Periyot Handikap -0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4,…}
+2_148
+: 
+{i: 477, n: "Üçüncü Periyot Handikap -0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4,…}
+2_149
+: 
+{i: 463, n: "İlk Periyotta İlk Golü Hangi Takım Atar", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_150
+: 
+{i: 469, n: "İkinci Periyotta İlk Golü Hangi Takım Atar", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_151
+: 
+{i: 476, n: "Üçüncü Periyotta İlk Golü Hangi Takım Atar", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_152
+: 
+{i: 465, n: "İlk Periyotta Son Golü Hangi Takım Atar", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_153
+: 
+{i: 471, n: "İkinci Periyotta Son Golü Hangi Takım Atar", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_154
+: 
+{i: 478, n: "Üçüncü Periyotta Son Golü Hangi Takım Atar", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1,…}
+2_155
+: 
+{i: 461, n: "İlk Periyot Karşılıklı Gol", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 155,…}
+2_156
+: 
+{i: 1146, n: "İlk Golü Hangi Takım Atar",…}
+2_157
+: 
+{i: 1057, n: "Karşılıklı Gol",…}
+2_158
+: 
+{i: 1142, n: "Tek/Çift",…}
+2_159
+: 
+{i: 450, n: "Çifte Şans",…}
+2_160
+: 
+{i: 451, n: "Beraberlikte İade", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 4, mst: 160, mdv: 1,…}
+2_161
+: 
+{i: 1145, n: "Handikaplı Maç Sonucu {h}",…}
+2_162
+: 
+{i: 1126, n: "Total Spreads 5,5", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 999, st: 4, mst: 162,…}
+2_163
+: 
+{i: 1125, n: "Handikaplı Maç Sonucu {h}",…}
+2_164
+: 
+{i: 1118, n: "Altı/Üstü {0}", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 81, st: 4, mst: 164, mdv: 101,…}
+2_165
+: 
+{i: 1026, n: "Altı/Üstü {0}", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 80, st: 4, mst: 165, mdv: 101,…}
+2_166
+: 
+{i: 997, n: "1. Set Sonucu", d: "Birinci seti kimin kazanacağının tahminine dayalı oyun türüdür.",…}
+2_167
+: 
+{i: 1034, n: "Toplam Set Sayısı (3 Set)",…}
+2_168
+: 
+{i: 993, n: "Toplam Oyun Alt/Üst {0}",…}
+2_169
+: 
+{i: 996, n: "2. Set Sonucu", d: "İkinci seti kimin kazanacağının tahminine dayalı oyun türüdür.",…}
+2_170
+: 
+{i: 995, n: "Toplam Set Sayısı (5 Set)",…}
+2_171
+: 
+{i: 1058, n: "Maç Skoru (3 Set)", d: "Karşılaşmanın skorunun tahminine dayalı oyun türüdür.",…}
+2_172
+: 
+{i: 1110, n: "Maç Skoru (5 Set)", d: "Karşılaşmanın skorunun tahminine dayalı oyun türüdür.",…}
+2_173
+: 
+{i: 575, n: "Highest Scoring Half", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 173,…}
+2_174
+: 
+{i: 578, n: "Winning Margins", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 174, mdv: 1,…}
+2_175
+: 
+{i: 588, n: "2nd Half 3way", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 175, mdv: 1,…}
+2_176
+: 
+{i: 570, n: "1st Half - Double Chance", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 176,…}
+2_177
+: 
+{i: 583, n: "1st Half - Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 177,…}
+2_178
+: 
+{i: 584, n: "1st Half - Odd/Even Goals", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 178,…}
+2_179
+: 
+{i: 587, n: "2nd Half - Odd/Even Goals", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 179,…}
+2_180
+: 
+{i: 586, n: "2nd Half - Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 180,…}
+2_181
+: 
+{i: 585, n: "2nd Half - Double Chance", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 181,…}
+2_182
+: 
+{i: 569, n: "1st Half - 3way", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 182, mdv: 1,…}
+2_183
+: 
+{i: 580, n: "Halftime/Fulltime", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 183, mdv: 1,…}
+2_184
+: 
+{i: 1039, n: "Tek / Çift", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 5, st: 6, mst: 184, mdv: 101,…}
+2_185
+: 
+{i: 1038, n: "Çifte Şans", il: false, mt: 2, mmdv: 2, mmlv: 2, p: 4, st: 6, mst: 185, mdv: 102,…}
+2_186
+: 
+{i: 561, n: "Draw No Bet", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 186, mdv: 1, mlv: 1,…}
+2_187
+: 
+{i: 1037, n: "Handikaplı Maç sonucu {h}",…}
+2_188
+: 
+{i: 567, n: "Total Spreads 54,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 188, mdv: 1,…}
+2_189
+: 
+{i: 571, n: "1st Half Goal Spread 1,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6, mst: 189,…}
+2_190
+: 
+{i: 573, n: "1st Half - Total Spread 27,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 6,…}
+2_191
+: 
+{i: 999, n: "Alt/Üst {0}", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 2, st: 6, mst: 191, mdv: 101,…}
+2_216
+: 
+{i: 562, n: "1st Set Winner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 216, mdv: 1,…}
+2_217
+: 
+{i: 967, n: "Alt/Üst {0}",…}
+2_218
+: 
+{i: 574, n: "2nd Set Winner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 218, mdv: 1,…}
+2_219
+: 
+{i: 568, n: "Total Number of Sets (best of 5)", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23,…}
+2_220
+: 
+{i: 968, n: "Maç Skoru (5 Set)", d: "Karşılaşmanın skorunun tahminine dayalı oyun türüdür.", il: false,…}
+2_222
+: 
+{i: 564, n: "1st Set Handicap 2,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 222,…}
+2_223
+: 
+{i: 566, n: "1st Set Total 44,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 223, mdv: 1,…}
+2_225
+: 
+{i: 572, n: "1st Set - Odd/Even", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 225, mdv: 1,…}
+2_226
+: 
+{i: 576, n: "3rd Set Winner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 226, mdv: 1,…}
+2_227
+: 
+{i: 579, n: "4th Set Winner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 227, mdv: 1,…}
+2_228
+: 
+{i: 582, n: "5th Set Winner", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 228, mdv: 1,…}
+2_229
+: 
+{i: 581, n: "5th Set Played?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 229, mdv: 1,…}
+2_230
+: 
+{i: 577, n: "4th Set Played?", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 23, mst: 230, mdv: 1,…}
+2_231
+: 
+{i: 964, n: "Handikaplı Sayı Sonucu {h}", il: false, mt: 2, mmdv: 1, mmlv: 4, p: 2, st: 23, mst: 231,…}
+2_366
+: 
+{i: 286, n: "2. Yarı Sonucu", d: "İkinci Yarı Sonuç bilgisi marketi oynanabilir", il: false, mt: 2,…}
+2_600
+: 
+{i: 557, n: "To qualify", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1, mst: 600, mdv: 1, mlv: 1,…}
+2_601
+: 
+{i: 1124, n: "Maç Sonucu (Uz. Dahil)", il: false, mt: 2, mmdv: 1, mmlv: 1, p: 5, st: 4, mst: 601,…}
+2_603
+: 
+{i: 979, n: "Ev Sahibi Alt/Üst {0}",…}
+2_604
+: 
+{i: 975, n: "Deplasman Alt/Üst {0}",…}
+2_605
+: 
+{i: 523, n: "1st Half - Totals Home Team 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_606
+: 
+{i: 522, n: "1st Half - Totals Away Team 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_607
+: 
+{i: 529, n: "2nd Half - Totals Home Team 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+2_608
+: 
+{i: 528, n: "2nd Half - Totals Away Team 0,5", il: false, mt: 2, mmdv: 1, mmlv: 999, p: 1, st: 1,…}
+(...)
+mg
+: 
+{1: {i: 1, n: "Popüler", p: 1, st: 1, sg: [1, 2, 3, 4, 5, 6, 7, 8, 131], im: true, iv: true},…}
+1
+: 
+{i: 1, n: "Popüler", p: 1, st: 1, sg: [1, 2, 3, 4, 5, 6, 7, 8, 131], im: true, iv: true}
+2
+: 
+{i: 2, n: "Kim Kazanır", p: 2, st: 1, sg: [10, 11, 12, 13, 14, 132, 133, 134], im: true, iv: true}
+3
+: 
+{i: 3, n: "Alt/Üst", p: 3, st: 1, sg: [18, 21, 22, 135, 136], im: true, iv: true}
+4
+: 
+{i: 4, n: "Goller", p: 4, st: 1, sg: [23, 24, 29, 137, 138, 139, 140], im: true, iv: true}
+5
+: 
+{i: 5, n: "İlk Yarı", p: 5, st: 1, sg: [30, 31, 32, 34, 36, 141, 142], im: true, iv: true}
+7
+: 
+{i: 7, n: "Popüler", p: 1, st: 2, sg: [41, 42, 43, 44, 45, 46, 47], im: true, iv: true}
+8
+: 
+{i: 8, n: "Alt/Üst", p: 2, st: 2, sg: [48, 49, 51], im: true, iv: true}
+9
+: 
+{i: 9, n: "İlk Yarı", p: 3, st: 2, sg: [53, 54, 55, 56, 57], im: true, iv: true}
+13
+: 
+{i: 13, n: "MS-2.5 A/Ü", p: 1, st: 1, sg: [65], im: true, iv: false}
+14
+: 
+{i: 14, n: "Maç Sonucu – İlk Yarı Sonucu - Handikaplı Maç Sonucu – 2.5 A/Ü – Karşılıklı Gol ", p: 1,…}
+15
+: 
+{i: 15, n: "Alt Üst – Toplam Gol", p: 2, st: 1, sg: [67], im: false, iv: true}
+16
+: 
+{i: 16, n: "İlk Yarı Sonucu-İlk Yarı/Maç Sonucu", p: 3, st: 1, sg: [68], im: false, iv: true}
+17
+: 
+{i: 17, n: "Kombo Ev Sahibi A/Ü- Deplasman A/Ü", p: 4, st: 1, sg: [69], im: false, iv: true}
+18
+: 
+{i: 18, n: "Maç Sonucu - İlk Çeyrek Sonucu - İlk Yarı Sonucu - Handikaplı Maç Sonucu", p: 1, st: 2,…}
+19
+: 
+{i: 19, n: "Alt/Üst Bahisleri", p: 2, st: 2, sg: [71], im: false, iv: true}
+20
+: 
+{i: 20, n: "Handikaplı İlk Yarı Sonucu - İlk Yarı Maç Sonucu", p: 3, st: 2, sg: [72], im: false,…}
+21
+: 
+{i: 21,…}
+22
+: 
+{i: 22, n: "Maç Sonucu – 1. Çeyrek Sonucu - İlk Yarı Sonucu - Handikaplı Maç Sonucu", p: 1, st: 2,…}
+23
+: 
+{i: 23, n: "Maç Sonucu", p: 1, st: 4, sg: [75], im: true, iv: false}
+24
+: 
+{i: 24, n: "Maç Sonucu", p: 1, st: 4, sg: [76], im: false, iv: false}
+25
+: 
+{i: 25, n: "Maç Sonucu", p: 1, st: 6, sg: [77], im: true, iv: false}
+26
+: 
+{i: 26, n: "Maç Sonucu", p: 1, st: 6, sg: [78], im: false, iv: false}
+27
+: 
+{i: 27, n: "Maç Sonucu", p: 1, st: 19, sg: [79], im: true, iv: false}
+28
+: 
+{i: 28, n: "Maç Sonucu", p: 1, st: 19, sg: [80], im: false, iv: false}
+29
+: 
+{i: 29, n: "Maç Sonucu", p: 1, st: 20, sg: [81], im: true, iv: false}
+30
+: 
+{i: 30, n: "Maç Sonucu", p: 1, st: 20, sg: [82], im: false, iv: false}
+31
+: 
+{i: 31, n: "Maç Sonucu", p: 1, st: 23, sg: [83], im: true, iv: false}
+32
+: 
+{i: 32, n: "Maç Sonucu", p: 1, st: 23, sg: [84], im: false, iv: false}
+33
+: 
+{i: 33, n: "Maç Sonucu", p: 1, st: 117, sg: [85], im: true, iv: false}
+34
+: 
+{i: 34, n: "Maç Sonucu", p: 1, st: 117, sg: [86], im: false, iv: false}
+35
+: 
+{i: 35, n: "Kim Kazanır", p: 1, st: 11, sg: [87], im: true, iv: false}
+36
+: 
+{i: 36, n: "Kim Kazanır", p: 1, st: 11, sg: [88], im: false, iv: false}
+37
+: 
+{i: 37, n: "Maç Sonucu", p: 1, st: 109, sg: [89], im: true, iv: false}
+38
+: 
+{i: 38, n: "Maç Sonucu", p: 1, st: 109, sg: [90], im: false, iv: false}
+39
+: 
+{i: 39, n: "Maç Sonucu", p: 1, st: 110, sg: [91], im: true, iv: false}
+40
+: 
+{i: 40, n: "Maç Sonucu", p: 1, st: 110, sg: [92], im: false, iv: false}
+41
+: 
+{i: 41, n: "Maç Sonucu", p: 1, st: 111, sg: [93], im: true, iv: false}
+42
+: 
+{i: 42, n: "Maç Sonucu", p: 1, st: 111, sg: [94], im: false, iv: false}
+43
+: 
+{i: 43, n: "Maç Sonucu", p: 1, st: 112, sg: [95], im: true, iv: false}
+44
+: 
+{i: 44, n: "Maç Sonucu", p: 1, st: 112, sg: [96], im: false, iv: false}
+45
+: 
+{i: 45, n: "Maç Sonucu", p: 1, st: 113, sg: [97], im: true, iv: false}
+46
+: 
+{i: 46, n: "Maç Sonucu", p: 1, st: 113, sg: [98], im: false, iv: false}
+47
+: 
+{i: 47, n: "Maç Sonucu", p: 1, st: 118, sg: [99], im: true, iv: false}
+48
+: 
+{i: 48, n: "Maç Sonucu", p: 1, st: 118, sg: [100], im: false, iv: false}
+49
+: 
+{i: 49, n: "Maç Sonucu", p: 1, st: 121, sg: [101], im: true, iv: false}
+50
+: 
+{i: 50, n: "Maç Sonucu", p: 1, st: 121, sg: [102], im: false, iv: false}
+51
+: 
+{i: 51, n: "Maç Sonucu", p: 1, st: 2, sg: [103], im: true, iv: false}
+52
+: 
+{i: 52, n: "Maç Sonucu", p: 1, st: 998, sg: [104, 147, 148], im: true, iv: true}
+53
+: 
+{i: 53, n: "Maç Sonucu", p: 1, st: 998, sg: [105], im: false, iv: false}
+54
+: 
+{i: 54, n: "Maç Sonucu", p: 2, st: 5, sg: [123], im: true, iv: false}
+55
+: 
+{i: 55, n: "Maç Sonucu", p: 2, st: 5, sg: [124], im: false, iv: false}
+56
+: 
+{i: 56, n: "Maç Sonucu", p: 1, st: 6, sg: [125], im: true, iv: false}
+57
+: 
+{i: 57, n: "Maç Sonucu", p: 1, st: 6, sg: [126], im: false, iv: false}
+58
+: 
+{i: 58, n: "Maç Sonucu", p: 1, st: 23, sg: [114], im: true, iv: false}
+59
+: 
+{i: 59, n: "Maç Sonucu", p: 1, st: 23, sg: [115], im: false, iv: false}
+60
+: 
+{i: 60, n: "Özel Etkinlik", p: 1, st: 1, sg: [129], im: false, iv: false}
+61
+: 
+{i: 61, n: "Maç Sonucu", p: 1, st: 5, sg: [130], im: false, iv: false}
+62
+: 
+{i: 62, n: "Kombo", p: 6, st: 1, sg: [143, 144, 145, 146], im: true, iv: true}
+63
+: 
+{i: 63, n: "Özel Etkinlik", p: 2, st: 2, sg: [150], im: false, iv: false}
+64
+: 
+{i: 64, n: "Maç Sonucu", p: 1, st: 4, sg: [106], im: true, iv: false}
+65
+: 
+{i: 65, n: "Maç Sonucu", p: 1, st: 4, sg: [107], im: false, iv: false}
+66
+: 
+{i: 66, n: "Maç Sonucu", p: 1, st: 19, sg: [110], im: true, iv: false}
+67
+: 
+{i: 67, n: "Maç Sonucu", p: 1, st: 19, sg: [111], im: false, iv: false}
+68
+: 
+{i: 68, n: "Maç Sonucu", p: 1, st: 20, sg: [112], im: true, iv: false}
+69
+: 
+{i: 69, n: "Maç Sonucu", p: 1, st: 20, sg: [113], im: false, iv: false}
+70
+: 
+{i: 70, n: "Maç Sonucu", p: 2, st: 5, sg: [151], im: true, iv: false}
+78
+: 
+{i: 78, n: "Maç Sonucu – Sıradaki Golü Kim Atar – A/Ü", p: 1, st: 137, sg: [196], im: false, iv: false}
+79
+: 
+{i: 79, n: "Maç Sonucu", p: 1, st: 153, sg: [197], im: false, iv: false}
+80
+: 
+{i: 80, n: "Maç Sonucu", p: 1, st: 137, sg: [198], im: true, iv: false}
+81
+: 
+{i: 81, n: "Maç Sonucu", p: 1, st: 153, sg: [199], im: true, iv: false}
+82
+: 
+{i: 82, n: "Maç Sonucu - A/Ü", p: 1, st: 137, sg: [201], im: true, iv: false}
+83
+: 
+{i: 83, n: "Maç Sonucu - A/Ü - Handikap - Çifte Şans", p: 1, st: 137, sg: [200], im: false, iv: false}
+84
+: 
+{i: 84, n: "Maç Sonucu", p: 1, st: 153, sg: [202], im: false, iv: false}
+85
+: 
+{i: 85, n: "Maç Sonucu", p: 1, st: 153, sg: [203], im: true, iv: false}
+86
+: 
+{i: 86, n: "Maç Sonucu", p: 1, st: 16, sg: [206], im: false, iv: false}
+87
+: 
+{i: 87, n: "Maç Sonucu", p: 1, st: 16, sg: [205], im: true, iv: false}
+88
+: 
+{i: 88, n: "Maç Sonucu", p: 2, st: 16, sg: [207], im: true, iv: false}
+89
+: 
+{i: 89, n: "Maç Sonucu", p: 2, st: 16, sg: [208], im: false, iv: false}
+msg
+: 
+{1: {i: 1, n: "MS-2.5 A/Ü", p: 1, mg: 1, m: ["1_1", "2_101_2.5"], im: true, iv: true, il: false,…},…}
+1
+: 
+{i: 1, n: "MS-2.5 A/Ü", p: 1, mg: 1, m: ["1_1", "2_101_2.5"], im: true, iv: true, il: false,…}
+2
+: 
+{i: 2, n: "HMS", p: 2, mg: 1, m: ["2_100"], im: true, iv: true, il: false, plm: ["4_12"]}
+3
+: 
+{i: 3, n: "TG", p: 3, mg: 1, m: ["2_4"], im: true, iv: true, il: false, plm: ["4_640"]}
+4
+: 
+{i: 4, n: "KG", p: 4, mg: 1, m: ["2_89"], im: true, iv: true, il: false, plm: ["4_131"]}
+5
+: 
+{i: 5, n: "İY 0.5-İY 1.5 A/Ü", p: 5, mg: 1, m: ["2_60_0.5", "2_60_1.5"], im: true, iv: true, il: false,…}
+6
+: 
+{i: 6, n: "1.5-3.5 A/Ü", p: 6, mg: 1, m: ["2_101_1.5", "2_101_3.5"], im: true, iv: true, il: false,…}
+7
+: 
+{i: 7, n: "Korner A/Ü", p: 7, mg: 1, m: ["2_48"], im: true, iv: true, il: false, plm: ["4_211"]}
+10
+: 
+{i: 10, n: "MS", p: 1, mg: 2, m: ["1_1"], im: true, iv: true, il: false, plm: ["4_4"]}
+11
+: 
+{i: 11, n: "İYS", p: 2, mg: 2, m: ["2_88"], im: true, iv: true, il: false, plm: ["4_47"]}
+12
+: 
+{i: 12, n: "HMS", p: 3, mg: 2, m: ["2_100"], im: true, iv: true, il: false, plm: ["4_12"]}
+13
+: 
+{i: 13, n: "ÇŞ", p: 4, mg: 2, m: ["2_92"], im: true, iv: true, il: false, plm: ["4_129"]}
+14
+: 
+{i: 14, n: "İYÇŞ", p: 5, mg: 2, m: ["2_77"], im: true, iv: true, il: false, plm: ["4_625"]}
+18
+: 
+{i: 18, n: "2.5-3.5 A/Ü", p: 1, mg: 3, m: ["2_101_2.5", "2_101_3.5"], im: true, iv: true, il: false,…}
+21
+: 
+{i: 21, n: "İY 0.5-İY 1.5 A/Ü", p: 4, mg: 3, m: ["2_60_0.5", "2_60_1.5"], im: true, iv: true,…}
+22
+: 
+{i: 22, n: "Korner A/Ü", p: 5, mg: 3, m: ["2_48"], im: true, iv: true, il: false, plm: ["4_211"]}
+23
+: 
+{i: 23, n: "TG", p: 1, mg: 4, m: ["2_4"], im: true, iv: true, il: false, plm: ["4_640"]}
+24
+: 
+{i: 24, n: "KG", p: 2, mg: 4, m: ["2_89"], im: true, iv: true, il: false, plm: ["4_131"]}
+29
+: 
+{i: 29, n: "Tek / Çift", p: 7, mg: 4, m: ["2_91"], im: true, iv: true, il: false, plm: ["4_136"]}
+30
+: 
+{i: 30, n: "İY 0.5-İY 1.5 A/Ü", p: 1, mg: 5, m: ["2_60_0.5", "2_60_1.5"], im: true, iv: true,…}
+31
+: 
+{i: 31, n: "İYS", p: 2, mg: 5, m: ["2_88"], im: true, iv: true, il: false, plm: ["4_47"]}
+32
+: 
+{i: 32, n: "İY KG", p: 3, mg: 5, m: ["2_720"], im: true, iv: true, il: false, plm: ["4_735"]}
+34
+: 
+{i: 34, n: "İY Korner A/Ü", p: 5, mg: 5, m: ["2_49"], im: true, iv: true, il: false, plm: ["4_218"]}
+36
+: 
+{i: 36, n: "İYÇŞ", p: 7, mg: 5, m: ["2_77"], im: true, iv: true, il: false, plm: ["4_625"]}
+41
+: 
+{i: 41, n: "MS", p: 1, mg: 7, m: ["1_2"], im: true, iv: true, il: false, plm: ["4_71"]}
+42
+: 
+{i: 42, n: "Handikap", p: 2, mg: 7, m: ["2_113"], im: true, iv: true, il: false, plm: ["4_286"]}
+43
+: 
+{i: 43, n: "Toplam Sayı AÜ", p: 3, mg: 7, m: ["2_114"], im: true, iv: true, il: false, plm: ["4_140"]}
+44
+: 
+{i: 44, n: "1. Çeyrek Sonucu", p: 4, mg: 7, m: ["2_776_1"], im: true, iv: true, il: false,…}
+45
+: 
+{i: 45, n: "İYS", p: 5, mg: 7, m: ["2_621"], im: true, iv: true, il: false, plm: ["4_606"]}
+46
+: 
+{i: 46, n: "İY Handikap", p: 6, mg: 7, m: ["2_115"], im: true, iv: true, il: false, plm: ["4_794"]}
+48
+: 
+{i: 48, n: "Toplam Sayı AÜ", p: 1, mg: 8, m: ["2_114"], im: true, iv: true, il: false, plm: ["4_140"]}
+49
+: 
+{i: 49, n: "İY Toplam Sayı AÜ", p: 2, mg: 8, m: ["2_116"], im: true, iv: true, il: false,…}
+51
+: 
+{i: 51, n: "Ev AÜ-Dep AÜ", p: 4, mg: 8, m: ["2_619", "2_620"], im: true, iv: true, il: false,…}
+53
+: 
+{i: 53, n: "İYS", p: 1, mg: 9, m: ["2_621"], im: true, iv: true, il: false, plm: ["4_606"]}
+54
+: 
+{i: 54, n: "İY Toplam Sayı AÜ", p: 2, mg: 9, m: ["2_116"], im: true, iv: true, il: false,…}
+55
+: 
+{i: 55, n: "İY Handikap", p: 3, mg: 9, m: ["2_115"], im: true, iv: true, il: false, plm: ["4_794"]}
+56
+: 
+{i: 56, n: "1. Çeyrek Sonucu", p: 4, mg: 9, m: ["2_776_1"], im: true, iv: true, il: false,…}
+57
+: 
+{i: 57, n: "Ev İY AÜ-Dep İY AÜ", p: 5, mg: 9, m: ["2_746", "2_747"], im: true, iv: true, il: false,…}
+65
+: 
+{i: 65, n: "MS-2.5 A/Ü", p: 6, mg: 13, m: ["4_4", "4_14"], im: true, iv: true, il: true}
+66
+: 
+{i: 66, n: "MS – İYS – HMS – 2.5Gol - KG", p: 1, mg: 14,…}
+67
+: 
+{i: 67, n: "A/Ü - TG", p: 2, mg: 15, m: ["2_60_1.5", "2_101_1.5", "2_101_2.5", "2_101_3.5", "2_4"],…}
+68
+: 
+{i: 68, n: "İYS - İY/MS", p: 3, mg: 16, m: ["2_88", "2_90"], im: false, iv: true, il: false,…}
+69
+: 
+{i: 69, n: "Kombo Ev - Dep A/Ü", p: 4, mg: 17, m: ["2_7_2.5", "2_603", "2_604"], im: false, iv: true,…}
+70
+: 
+{i: 70, n: "MS – İÇS – İYS - HMS ", p: 1, mg: 18, m: ["1_2", "2_776_1", "2_621", "2_113"], im: false,…}
+71
+: 
+{i: 71, n: "Alt/Üst", p: 2, mg: 19, m: ["2_116", "2_114", "2_619", "2_620", "2_622"], im: false,…}
+72
+: 
+{i: 72, n: "İY Handikap - İYMS", p: 3, mg: 20, m: ["2_115", "2_111"], im: false, iv: true, il: false,…}
+73
+: 
+{i: 73,…}
+74
+: 
+{i: 74, n: "Maç Sonucu – Çeyrek Sonucu - İlk Yarı Sonucu - Handikaplı Maç Sonucu", p: 1, mg: 22,…}
+75
+: 
+{i: 75, n: "Maç Sonucu", p: 1, mg: 23, m: ["1_21"], im: true, iv: false, il: false, plm: ["4_1"]}
+76
+: 
+{i: 76, n: "Maç Sonucu", p: 1, mg: 24, m: ["1_21"], im: false, iv: false, il: false,…}
+77
+: 
+{i: 77, n: "Maç Sonucu", p: 1, mg: 25, m: ["1_16"], im: true, iv: false, il: false, plm: ["4_3"]}
+78
+: 
+{i: 78, n: "Maç Sonucu", p: 1, mg: 26, m: ["1_16"], im: false, iv: false, il: false,…}
+79
+: 
+{i: 79, n: "Maç Sonucu", p: 1, mg: 27, m: ["1_15"], im: true, iv: false, il: false, plm: ["4_600"]}
+80
+: 
+{i: 80, n: "Maç Sonucu", p: 1, mg: 28, m: ["1_15"], im: false, iv: false, il: false, h: [["1", "2"]],…}
+81
+: 
+{i: 81, n: "Maç Sonucu", p: 1, mg: 29, m: ["2_633"], im: true, iv: false, il: false, plm: ["4_653"]}
+82
+: 
+{i: 82, n: "Maç Sonucu", p: 1, mg: 30, m: ["2_633"], im: false, iv: false, il: false, h: [["1", "2"]],…}
+83
+: 
+{i: 83, n: "Maç Sonucu", p: 1, mg: 31, m: ["1_10", "2_217"], im: true, iv: false, il: false,…}
+84
+: 
+{i: 84, n: "Maç Sonucu", p: 1, mg: 32, m: ["1_10", "2_217"], im: false, iv: false, il: false,…}
+85
+: 
+{i: 85, n: "Maç Sonucu", p: 1, mg: 33, m: ["2_637"], im: true, iv: false, il: false, plm: ["4_777"]}
+86
+: 
+{i: 86, n: "Maç Sonucu", p: 1, mg: 34, m: ["2_637"], im: false, iv: false, il: false, h: [["1", "2"]],…}
+87
+: 
+{i: 87, n: "Kim Kazanır", p: 1, mg: 35, m: ["4_753"], im: true, iv: false, il: true}
+88
+: 
+{i: 88, n: "Kim Kazanır", p: 1, mg: 36, m: ["4_753"], im: false, iv: false, il: true, h: [["1", "2"]]}
+89
+: 
+{i: 89, n: "Maç Sonucu", p: 1, mg: 37, m: ["2_662"], im: true, iv: false, il: false}
+90
+: 
+{i: 90, n: "Maç Sonucu", p: 1, mg: 38, m: ["2_662"], im: false, iv: false, il: false, h: [["1", "2"]]}
+91
+: 
+{i: 91, n: "Maç Sonucu", p: 1, mg: 39, m: ["2_668"], im: true, iv: false, il: false}
+92
+: 
+{i: 92, n: "Maç Sonucu", p: 1, mg: 40, m: ["2_668"], im: false, iv: false, il: false, h: [["1", "2"]]}
+93
+: 
+{i: 93, n: "Maç Sonucu", p: 1, mg: 41, m: ["2_665"], im: true, iv: false, il: false}
+94
+: 
+{i: 94, n: "Maç Sonucu", p: 1, mg: 42, m: ["2_665"], im: false, iv: false, il: false, h: [["1", "2"]]}
+95
+: 
+{i: 95, n: "Maç Sonucu", p: 1, mg: 43, m: ["2_671"], im: true, iv: false, il: false}
+96
+: 
+{i: 96, n: "Maç Sonucu", p: 1, mg: 44, m: ["2_671"], im: false, iv: false, il: false, h: [["1", "2"]]}
+97
+: 
+{i: 97, n: "Maç Sonucu", p: 1, mg: 45, m: ["2_675"], im: true, iv: false, il: false}
+98
+: 
+{i: 98, n: "Maç Sonucu", p: 1, mg: 46, m: ["2_675"], im: false, iv: false, il: false, h: [["1", "2"]]}
+99
+: 
+{i: 99, n: "Maç Sonucu", p: 1, mg: 47, m: ["2_673"], im: true, iv: false, il: false}
+100
+: 
+{i: 100, n: "Maç Sonucu", p: 1, mg: 48, m: ["2_673"], im: false, iv: false, il: false, h: [["1", "2"]]}
+101
+: 
+{i: 101, n: "Maç Sonucu", p: 1, mg: 49, m: ["2_674"], im: true, iv: false, il: false}
+102
+: 
+{i: 102, n: "Maç Sonucu", p: 1, mg: 50, m: ["2_674"], im: false, iv: false, il: false, h: [["1", "2"]]}
+103
+: 
+{i: 103, n: "Maç Sonucu", p: 1, mg: 51, m: ["4_71"], im: true, iv: true, il: true}
+104
+: 
+{i: 104, n: "MS", p: 1, mg: 52, m: ["1_770"], im: true, iv: true, il: false, plm: ["-"]}
+105
+: 
+{i: 105, n: "Maç Sonucu - Alt/Üst - Çifte Şans", p: 1, mg: 53,…}
+106
+: 
+{i: 106, n: "Maç Sonucu", p: 1, mg: 23, m: ["4_1"], im: true, iv: false, il: true}
+107
+: 
+{i: 107, n: "Maç Sonucu", p: 1, mg: 24, m: ["4_1"], im: false, iv: false, il: true,…}
+110
+: 
+{i: 110, n: "Maç Sonucu", p: 1, mg: 66, m: ["4_600"], im: true, iv: false, il: true}
+111
+: 
+{i: 111, n: "Maç Sonucu", p: 1, mg: 67, m: ["4_600"], im: false, iv: false, il: true, h: [["1", "2"]]}
+112
+: 
+{i: 112, n: "Maç Sonucu", p: 1, mg: 68, m: ["4_653"], im: true, iv: false, il: true}
+113
+: 
+{i: 113, n: "Maç Sonucu", p: 1, mg: 69, m: ["4_653"], im: false, iv: false, il: true, h: [["1", "2"]]}
+114
+: 
+{i: 114, n: "Maç Sonucu", p: 1, mg: 58, m: ["4_114", "4_18"], im: true, iv: false, il: true}
+115
+: 
+{i: 115, n: "Maç Sonucu", p: 1, mg: 59, m: ["4_114", "4_18"], im: false, iv: false, il: true,…}
+116
+: 
+{i: 116, n: "Maç Sonucu", p: 1, mg: 37, m: ["4_674"], im: true, iv: false, il: true}
+117
+: 
+{i: 117, n: "Maç Sonucu", p: 1, mg: 38, m: ["4_674"], im: false, iv: false, il: true, h: [["1", "2"]]}
+118
+: 
+{i: 118, n: "Maç Sonucu", p: 1, mg: 39, m: ["4_681"], im: true, iv: false, il: true}
+119
+: 
+{i: 119, n: "Maç Sonucu", p: 1, mg: 40, m: ["4_681"], im: false, iv: false, il: true, h: [["1", "2"]]}
+120
+: 
+{i: 120, n: "Maç Sonucu", p: 1, mg: 41, m: ["4_678"], im: true, iv: false, il: true}
+121
+: 
+{i: 121, n: "Maç Sonucu", p: 1, mg: 42, m: ["4_678"], im: false, iv: false, il: true, h: [["1", "2"]]}
+123
+: 
+{i: 123, n: "Maç Sonucu", p: 1, mg: 54, m: ["4_56", "4_191"], im: true, iv: false, il: true}
+124
+: 
+{i: 124, n: "Maç Sonucu", p: 1, mg: 55, m: ["4_56", "4_191"], im: false, iv: false, il: true,…}
+125
+: 
+{i: 125, n: "Maç Sonucu", p: 1, mg: 56, m: ["4_3"], im: true, iv: false, il: true}
+126
+: 
+{i: 126, n: "Maç Sonucu", p: 1, mg: 57, m: ["4_3"], im: false, iv: false, il: true,…}
+129
+: 
+{i: 129, n: "Özel Etkinlik", p: 1, mg: 60, m: ["3_1"], im: false, iv: false, il: false}
+130
+: 
+{i: 130, n: "Maç Sonucu", p: 1, mg: 61, m: ["1_9", "2_168"], im: false, iv: false, il: false,…}
+132
+: 
+{i: 132, n: "Ev İki Yarıyı da", p: 6, mg: 2, m: ["2_69"], im: true, iv: true, il: false, plm: ["-"]}
+133
+: 
+{i: 133, n: "Dep İki Yarıyı da", p: 7, mg: 2, m: ["2_72"], im: true, iv: true, il: false, plm: ["-"]}
+134
+: 
+{i: 134, n: "İkinci YS", p: 8, mg: 2, m: ["2_36"], im: true, iv: true, il: false, plm: ["4_321"]}
+135
+: 
+{i: 135, n: "Ev A/Ü - Dep A/Ü", p: 2, mg: 3, m: ["2_603", "2_604"], im: true, iv: true, il: false,…}
+136
+: 
+{i: 136, n: "Ev İY A/Ü - Dep İY A/Ü", p: 3, mg: 3, m: ["2_722", "2_723"], im: true, iv: true,…}
+137
+: 
+{i: 137, n: "MS KG", p: 3, mg: 4, m: ["2_698"], im: true, iv: true, il: false, plm: ["4_708"]}
+139
+: 
+{i: 139, n: "Hangi Yarı", p: 5, mg: 4, m: ["2_6"], im: true, iv: true, il: false, plm: ["4_199"]}
+141
+: 
+{i: 141, n: "Ev İY AÜ-Dep İY A/Ü ", p: 4, mg: 5, m: ["2_722", "2_723"], im: true, iv: true, il: false,…}
+142
+: 
+{i: 142, n: "İYS ve KG", p: 6, mg: 5, m: ["2_699"], im: true, iv: true, il: false, plm: ["4_709"]}
+143
+: 
+{i: 143, n: "MS ve 2.5 Gol A/Ü", p: 1, mg: 62, m: ["2_7_2.5"], im: true, iv: true, il: false,…}
+144
+: 
+{i: 144, n: "MS ve KG", p: 2, mg: 62, m: ["2_698"], im: true, iv: true, il: false, plm: ["4_708"]}
+145
+: 
+{i: 145, n: "İYS ve KG", p: 3, mg: 62, m: ["2_699"], im: true, iv: true, il: false, plm: ["4_709"]}
+146
+: 
+{i: 146, n: "2.5 Gol A/Ü ve KG", p: 4, mg: 62, m: ["2_700_2.5"], im: true, iv: true, il: false,…}
+147
+: 
+{i: 147, n: "Gol A/Ü", p: 2, mg: 52, m: ["2_772_2.5", "2_772_3.5"], im: true, iv: true, il: false,…}
+148
+: 
+{i: 148, n: "ÇŞ", p: 3, mg: 52, m: ["2_771"], im: true, iv: true, il: false, plm: ["-"]}
+150
+: 
+{i: 150, n: "Özel Etkinlik", p: 1, mg: 63, m: ["3_1"], im: false, iv: false, il: false}
+151
+: 
+{i: 151, n: "Maç Sonucu", p: 1, mg: 70, m: ["1_9", "2_168"], im: true, iv: false, il: false,…}
+196
+: 
+{i: 196, n: "Maç Sonucu – Sıradaki Golü Kim Atar – A/Ü", p: 1, mg: 78, m: ["4_779", "4_815", "4_780"],…}
+197
+: 
+{i: 197, n: "Maç Sonucu", p: 1, mg: 79, m: ["4_786"], im: false, iv: false, il: true, h: [["1", "2"]]}
+198
+: 
+{i: 198, n: "Maç Sonucu – A/Ü", p: 1, mg: 80, m: ["4_779", "4_780"], im: true, iv: true, il: true,…}
+199
+: 
+{i: 199, n: "Maç Sonucu", p: 1, mg: 81, m: ["4_786"], im: true, iv: false, il: true, h: [["1", "2"]]}
+200
+: 
+{i: 200, n: "Maç Sonucu - A/Ü", p: 1, mg: 83, m: ["2_884", "2_887_3.5"], im: false, iv: false,…}
+201
+: 
+{i: 201, n: "Maç Sonucu – A/Ü", p: 1, mg: 82, m: ["2_884", "2_887"], im: true, iv: true, il: false,…}
+202
+: 
+{i: 202, n: "Maç Sonucu", p: 1, mg: 84, m: ["2_888"], im: false, iv: false, il: false, h: [["1", "2"]],…}
+203
+: 
+{i: 203, n: "Maç Sonucu", p: 1, mg: 85, m: ["2_888"], im: true, iv: false, il: false, h: [["1", "2"]],…}
+205
+: 
+{i: 205, n: "MS-A/Ü", p: 1, mg: 87, m: ["2_875", "2_877"], im: true, iv: false, il: false,…}
+206
+: 
+{i: 206, n: "MS-A/Ü", p: 1, mg: 86, m: ["2_875", "2_877"], im: false, iv: false, il: false,…}
+207
+: 
+{i: 207, n: "MS-A/Ü", p: 1, mg: 88, m: ["4_903", "4_904"], im: true, iv: false, il: true}
+208
+: 
+{i: 208, n: "MS-A/Ü", p: 1, mg: 89, m: ["4_903", "4_904"], im: false, iv: false, il: true,…}
+s
+: 
+{1: {i: 1, n: "Futbol", p: 1, ics: "https://www.iddaa.com/images/sports/futbol.png",…},…}
+isSuccess
+: 
+true
+message
+: 
+""
+
+
+
+
+
+
+
+
+Request URL
+https://sportsbookv2.iddaa.com/sportsbook/info
+Request method
+GET
+Status code
+200 OK
+Remote address
+212.102.38.109:443
+Referrer policy
+strict-origin-when-cross-origin
+access-control-allow-credentials
+true
+access-control-allow-headers
+Content-Type, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-File-Name
+access-control-allow-methods
+POST,GET,PUT,PATCH,DELETE,OPTIONS
+access-control-allow-origin
+*
+age
+3
+allow
+GET, OPTIONS
+cache-control
+no-cache, no-store, max-age=0, must-revalidate
+content-encoding
+gzip
+content-type
+application/json; charset=utf-8
+date
+Thu, 24 Dec 2026 17:48:41 GMT
+expires
+Mon, 01 Jan 1990 00:00:00 GMT
+pragma
+no-cache
+server
+MerlinCDN
+via
+HTTP/2.0 Merlin CDN
+x-cache-status
+HIT
+x-edge
+200g-prg-dp-s06
+x-midtier
+tr-ist-sh-s15
+:authority
+sportsbookv2.iddaa.com
+:method
+GET
+:path
+/sportsbook/info
+:scheme
+https
+accept
+application/json, text/plain, */*
+accept-encoding
+gzip, deflate, br, zstd
+accept-language
+tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7
+cache-control
+no-cache
+client-transaction-id
+a77581af-ffbd-486c-8149-7296cd21a4b3
+origin
+https://www.iddaa.com
+platform
+mobile-web
+pragma
+no-cache
+priority
+u=1, i
+referer
+https://www.iddaa.com/
+sec-ch-ua
+"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+sec-ch-ua-mobile
+?1
+sec-ch-ua-platform
+"iOS"
+sec-fetch-dest
+empty
+sec-fetch-mode
+cors
+sec-fetch-site
+same-site
+timestamp
+1798134519759
+user-agent
+Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1
+
+
+
+{isSuccess: true, data: [{i: 1, lc: 11, uc: 170, ec: 333, oc: 73, hr: true, hk: true, hd: false},…],…}
+data
+: 
+[{i: 1, lc: 11, uc: 170, ec: 333, oc: 73, hr: true, hk: true, hd: false},…]
+0
+: 
+{i: 1, lc: 11, uc: 170, ec: 333, oc: 73, hr: true, hk: true, hd: false}
+1
+: 
+{i: 2, lc: 5, uc: 410, ec: 104, oc: 12, hr: true, hk: true, hd: false}
+2
+: 
+{i: 4, lc: 3, uc: 324, ec: 158, oc: 0, hr: true, hk: true, hd: false}
+3
+: 
+{i: 6, lc: 0, uc: 5, ec: 6, oc: 0, hr: false, hk: true, hd: false}
+4
+: 
+{i: 11, lc: 0, uc: 7, ec: 0, oc: 0, hr: false, hk: false, hd: false}
+5
+: 
+{i: 16, lc: 0, uc: 58, ec: 25, oc: 0, hr: true, hk: true, hd: false}
+6
+: 
+{i: 23, lc: 1, uc: 67, ec: 25, oc: 5, hr: true, hk: true, hd: false}
+7
+: 
+{i: 137, lc: 6, uc: 1292, ec: 57, oc: 0, hr: false, hk: true, hd: false}
+8
+: 
+{i: 153, lc: 4, uc: 276, ec: 4, oc: 0, hr: true, hk: true, hd: false}
+isSuccess
+: 
+true
+message
+: 
+""
+
+
+
+
+
+
+
+
+
+
+
+
+{isSuccess: true,…}
+data
+: 
+{i: 3452283, bri: 77499748, v: 1075031927, hn: "Beşiktaş", an: "Eskişehirspor", sid: 1, s: 1, bp: 1,…}
+an
+: 
+"Eskişehirspor"
+bp
+: 
+1
+bri
+: 
+77499748
+ci
+: 
+1983
+d
+: 
+1798133400
+hc
+: 
+false
+hi
+: 
+false
+hn
+: 
+"Beşiktaş"
+i
+: 
+3452283
+il
+: 
+true
+kOdd
+: 
+true
+m
+: 
+[{i: 93555987, t: 4, st: 4, v: 1075011320, s: 1, mbc: 1,…},…]
+0
+: 
+{i: 93555987, t: 4, st: 4, v: 1075011320, s: 1, mbc: 1,…}
+i
+: 
+93555987
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1, wodd: 1, n: "1"}, {no: 2, odd: 9, wodd: 8.77, n: "0"},…]
+s
+: 
+1
+st
+: 
+4
+t
+: 
+4
+v
+: 
+1075011320
+1
+: 
+{i: 93555989, t: 4, st: 12, v: 1075011340, s: 1, mbc: 1, sov: "-3",…}
+i
+: 
+93555989
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.74, wodd: 1.69, n: "1"}, {no: 2, odd: 4.14, wodd: 4.04, n: "0"},…]
+s
+: 
+1
+sov
+: 
+"-3"
+st
+: 
+12
+t
+: 
+4
+v
+: 
+1075011340
+2
+: 
+{i: 93555991, t: 4, st: 12, v: 1075011357, s: 1, mbc: 1, sov: "-4",…}
+i
+: 
+93555991
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 2.66, wodd: 2.59, n: "1"}, {no: 2, odd: 4.51, wodd: 4.39, n: "0"},…]
+s
+: 
+1
+sov
+: 
+"-4"
+st
+: 
+12
+t
+: 
+4
+v
+: 
+1075011357
+3
+: 
+{i: 93555995, t: 4, st: 14, v: 1075011380, s: 1, mbc: 1, sov: "4.5",…}
+i
+: 
+93555995
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.58, wodd: 1.54, n: "Alt"}, {no: 2, odd: 1.6, wodd: 1.56, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"4.5"
+st
+: 
+14
+t
+: 
+4
+v
+: 
+1075011380
+4
+: 
+{i: 93555997, t: 4, st: 14, v: 1075011327, s: 1, mbc: 1, sov: "5.5",…}
+i
+: 
+93555997
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.2, wodd: 1.17, n: "Alt"}, {no: 2, odd: 2.33, wodd: 2.27, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"5.5"
+st
+: 
+14
+t
+: 
+4
+v
+: 
+1075011327
+5
+: 
+{i: 93556001, t: 4, st: 203, v: 1075011382, s: 1, mbc: 1, sov: "4.5",…}
+i
+: 
+93556001
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.31, wodd: 1.28, n: "Alt"}, {no: 2, odd: 2.02, wodd: 1.96, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"4.5"
+st
+: 
+203
+t
+: 
+4
+v
+: 
+1075011382
+6
+: 
+{i: 93556005, t: 4, st: 207, v: 1075011396, s: 1, mbc: 1, sov: "0.5",…}
+i
+: 
+93556005
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.45, wodd: 1.41, n: "Alt"}, {no: 2, odd: 1.75, wodd: 1.71, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"0.5"
+st
+: 
+207
+t
+: 
+4
+v
+: 
+1075011396
+7
+: 
+{i: 93556007, t: 4, st: 207, v: 1075011402, s: 1, mbc: 1, sov: "1.5",…}
+i
+: 
+93556007
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1, wodd: 1, n: "Alt"}, {no: 2, odd: 4.88, wodd: 4.75, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"1.5"
+st
+: 
+207
+t
+: 
+4
+v
+: 
+1075011402
+8
+: 
+{i: 93556011, t: 4, st: 131, v: 1075011408, s: 1, mbc: 1,…}
+i
+: 
+93556011
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.78, wodd: 1.73, n: "Var"}, {no: 2, odd: 1.43, wodd: 1.39, n: "Yok"}]
+s
+: 
+1
+st
+: 
+131
+t
+: 
+4
+v
+: 
+1075011408
+9
+: 
+{i: 93556013, t: 4, st: 708, v: 1075011413, s: 1, mbc: 1,…}
+i
+: 
+93556013
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.98, wodd: 1.93, n: "1 ve Var"}, {no: 2, odd: 1.47, wodd: 1.44, n: "1 ve Yok"},…]
+s
+: 
+1
+st
+: 
+708
+t
+: 
+4
+v
+: 
+1075011413
+10
+: 
+{i: 93556016, t: 4, st: 199, v: 1075011250, s: 1, mbc: 1,…}
+i
+: 
+93556016
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 3.46, wodd: 3.37, n: "1."}, {no: 2, odd: 4.29, wodd: 4.18, n: "Eşit"},…]
+s
+: 
+1
+st
+: 
+199
+t
+: 
+4
+v
+: 
+1075011250
+11
+: 
+{i: 93556017, t: 4, st: 47, v: 1075011257, s: 1, mbc: 1,…}
+i
+: 
+93556017
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.11, wodd: 1.08, n: "1"}, {no: 2, odd: 3.32, wodd: 3.24, n: "0"},…]
+s
+: 
+1
+st
+: 
+47
+t
+: 
+4
+v
+: 
+1075011257
+12
+: 
+{i: 93556019, t: 4, st: 707, v: 1075011260, s: 1, mbc: 1, sov: "0:0",…}
+i
+: 
+93556019
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.11, wodd: 1.08, n: "1"}, {no: 2, odd: 3.32, wodd: 3.24, n: "0"},…]
+s
+: 
+1
+sov
+: 
+"0:0"
+st
+: 
+707
+t
+: 
+4
+v
+: 
+1075011260
+13
+: 
+{i: 93556021, t: 4, st: 63, v: 1075011265, s: 1, mbc: 1, sov: "1.5",…}
+i
+: 
+93556021
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.7, wodd: 1.66, n: "Alt"}, {no: 2, odd: 1.48, wodd: 1.45, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"1.5"
+st
+: 
+63
+t
+: 
+4
+v
+: 
+1075011265
+14
+: 
+{i: 93556023, t: 4, st: 63, v: 1075011268, s: 1, mbc: 1, sov: "2.5",…}
+i
+: 
+93556023
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.12, wodd: 1.09, n: "Alt"}, {no: 2, odd: 2.72, wodd: 2.65, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"2.5"
+st
+: 
+63
+t
+: 
+4
+v
+: 
+1075011268
+15
+: 
+{i: 93556025, t: 4, st: 23, v: 1075011275, s: 1, mbc: 1, sov: "0:0",…}
+i
+: 
+93556025
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1, wodd: 1, n: "1"}, {no: 2, odd: 9, wodd: 8.77, n: "0"},…]
+s
+: 
+1
+sov
+: 
+"0:0"
+st
+: 
+23
+t
+: 
+4
+v
+: 
+1075011275
+16
+: 
+{i: 93556026, t: 4, st: 738, v: 1075011279, s: 1, mbc: 1, sov: "0.5",…}
+i
+: 
+93556026
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1, wodd: 1, n: "Alt"}, {no: 2, odd: 3.75, wodd: 3.66, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"0.5"
+st
+: 
+738
+t
+: 
+4
+v
+: 
+1075011279
+17
+: 
+{i: 93556027, t: 4, st: 735, v: 1075011287, s: 1, mbc: 1,…}
+i
+: 
+93556027
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 4.4, wodd: 4.28, n: "Var"}, {no: 2, odd: 1, wodd: 1, n: "Yok"}]
+s
+: 
+1
+st
+: 
+735
+t
+: 
+4
+v
+: 
+1075011287
+18
+: 
+{i: 93556028, t: 4, st: 709, v: 1075011296, s: 1, mbc: 1,…}
+i
+: 
+93556028
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 8.99, wodd: 8.76, n: "1 ve Var"}, {no: 2, odd: 1.23, wodd: 1.2, n: "1 ve Yok"},…]
+s
+: 
+1
+st
+: 
+709
+t
+: 
+4
+v
+: 
+1075011296
+19
+: 
+{i: 93556029, t: 4, st: 739, v: 1075011330, s: 1, mbc: 1, sov: "1.5",…}
+i
+: 
+93556029
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 2.88, wodd: 2.81, n: "1 ve Alt"}, {no: 2, odd: 4.69, wodd: 4.56, n: "0 ve Alt"},…]
+s
+: 
+1
+sov
+: 
+"1.5"
+st
+: 
+739
+t
+: 
+4
+v
+: 
+1075011330
+20
+: 
+{i: 93556030, t: 4, st: 34, v: 1075011383, s: 1, mbc: 1, sov: "1",…}
+i
+: 
+93556030
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1, wodd: 1, n: "1"}, {no: 2, odd: 17.45, wodd: 17, n: "Olmaz"},…]
+s
+: 
+1
+sov
+: 
+"1"
+st
+: 
+34
+t
+: 
+4
+v
+: 
+1075011383
+21
+: 
+{i: 93556031, t: 4, st: 321, v: 1075011391, s: 1, mbc: 1,…}
+i
+: 
+93556031
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1, wodd: 1, n: "1"}, {no: 2, odd: 5.05, wodd: 4.92, n: "0"},…]
+s
+: 
+1
+st
+: 
+321
+t
+: 
+4
+v
+: 
+1075011391
+22
+: 
+{i: 93556032, t: 4, st: 790, v: 1075011400, s: 1, mbc: 1,…}
+i
+: 
+93556032
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 2.48, wodd: 2.41, n: "Var"}, {no: 2, odd: 1.17, wodd: 1.14, n: "Yok"}]
+s
+: 
+1
+st
+: 
+790
+t
+: 
+4
+v
+: 
+1075011400
+23
+: 
+{i: 93556203, t: 4, st: 737, v: 1075019149, s: 1, mbc: 1, sov: "1.5",…}
+i
+: 
+93556203
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.53, wodd: 1.49, n: "Alt"}, {no: 2, odd: 1.66, wodd: 1.62, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"1.5"
+st
+: 
+737
+t
+: 
+4
+v
+: 
+1075019149
+24
+: 
+{i: 93556541, t: 4, st: 203, v: 1075014879, s: 1, mbc: 1, sov: "3.5",…}
+i
+: 
+93556541
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.84, wodd: 1.79, n: "Alt"}, {no: 2, odd: 1.4, wodd: 1.36, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"3.5"
+st
+: 
+203
+t
+: 
+4
+v
+: 
+1075014879
+25
+: 
+{i: 93557226, t: 4, st: 14, v: 1075023057, s: 1, mbc: 1, sov: "3.5",…}
+i
+: 
+93557226
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 2.36, wodd: 2.3, n: "Alt"}, {no: 2, odd: 1.2, wodd: 1.16, n: "Üst"}]
+s
+: 
+1
+sov
+: 
+"3.5"
+st
+: 
+14
+t
+: 
+4
+v
+: 
+1075023057
+26
+: 
+{i: 93557894, t: 4, st: 12, v: 1075031927, s: 1, mbc: 1, sov: "-2",…}
+i
+: 
+93557894
+mbc
+: 
+1
+o
+: 
+[{no: 1, odd: 1.26, wodd: 1.22, n: "1"}, {no: 2, odd: 4.6, wodd: 4.48, n: "0"},…]
+0
+: 
+{no: 1, odd: 1.26, wodd: 1.22, n: "1"}
+n
+: 
+"1"
+no
+: 
+1
+odd
+: 
+1.26
+wodd
+: 
+1.22
+1
+: 
+{no: 2, odd: 4.6, wodd: 4.48, n: "0"}
+n
+: 
+"0"
+no
+: 
+2
+odd
+: 
+4.6
+wodd
+: 
+4.48
+2
+: 
+{no: 3, odd: 4.21, wodd: 4.11, n: "2"}
+n
+: 
+"2"
+no
+: 
+3
+odd
+: 
+4.21
+wodd
+: 
+4.11
+s
+: 
+1
+sov
+: 
+"-2"
+st
+: 
+12
+t
+: 
+4
+v
+: 
+1075031927
+mbc
+: 
+1
+oc
+: 
+69
+pai
+: 
+4528
+phi
+: 
+1384
+s
+: 
+1
+sc
+: 
+{sid: 1, id: 3452283, t: 1798134502015, s: 2,…}
+at
+: 
+{r: 0, c: 0, ht: 0, et: 0, pe: 0, co: 0, hco: 0, yc: 0, rc: 0}
+c
+: 
+0
+co
+: 
+0
+et
+: 
+0
+hco
+: 
+0
+ht
+: 
+0
+pe
+: 
+0
+r
+: 
+0
+rc
+: 
+0
+yc
+: 
+0
+ht
+: 
+{r: 0, c: 0, ht: 0, et: 0, pe: 0, co: 0, hco: 0, yc: 0, rc: 0}
+c
+: 
+0
+co
+: 
+0
+et
+: 
+0
+hco
+: 
+0
+ht
+: 
+0
+pe
+: 
+0
+r
+: 
+0
+rc
+: 
+0
+yc
+: 
+0
+id
+: 
+3452283
+min
+: 
+18
+provider
+: 
+"Perform"
+s
+: 
+2
+sec
+: 
+2
+sid
+: 
+1
+t
+: 
+1798134502015
+sid
+: 
+1
+v
+: 
+1075031927
+isSuccess
+: 
+true
+message
+: 
+""
+
+
+Request URL
+https://sportsbookv2.iddaa.com/sportsbook/event/3452283
+Request method
+GET
+Status code
+200 OK
+Remote address
+212.102.38.109:443
+Referrer policy
+strict-origin-when-cross-origin
+access-control-allow-credentials
+true
+access-control-allow-headers
+Content-Type, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-File-Name
+access-control-allow-methods
+POST,GET,PUT,PATCH,DELETE,OPTIONS
+access-control-allow-origin
+*
+age
+1
+allow
+GET, OPTIONS
+cache-control
+no-cache, no-store, max-age=0, must-revalidate
+content-encoding
+gzip
+content-type
+application/json; charset=utf-8
+date
+Thu, 24 Dec 2026 17:48:41 GMT
+expires
+Mon, 01 Jan 1990 00:00:00 GMT
+pragma
+no-cache
+server
+MerlinCDN
+via
+HTTP/2.0 Merlin CDN
+x-cache-status
+HIT
+x-edge
+200g-prg-dp-s06
+x-midtier
+tr-ist-sh-s14
+:authority
+sportsbookv2.iddaa.com
+:method
+GET
+:path
+/sportsbook/event/3452283
+:scheme
+https
+accept
+application/json, text/plain, */*
+accept-encoding
+gzip, deflate, br, zstd
+accept-language
+tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7
+cache-control
+no-cache
+client-transaction-id
+3dc3dc2b-a4ed-4789-9437-43ccd450dd81
+origin
+https://www.iddaa.com
+platform
+mobile-web
+pragma
+no-cache
+priority
+u=1, i
+referer
+https://www.iddaa.com/
+sec-ch-ua
+"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+sec-ch-ua-mobile
+?1
+sec-ch-ua-platform
+"iOS"
+sec-fetch-dest
+empty
+sec-fetch-mode
+cors
+sec-fetch-site
+same-site
+timestamp
+1798134519759
+user-agent
+Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1
+
+
+
+
+
+isSuccess: true, data: {platform: "WEB",…}, message: ""}
+data
+: 
+{platform: "WEB",…}
+configValue
+: 
+{cookie: true, coupon: {predefinedCounts: [5, 10, 25, 50], terminalMaxEventCount: 15,…}, kingOdd: true,…}
+KingOddPage
+: 
+false
+cookie
+: 
+true
+coupon
+: 
+{predefinedCounts: [5, 10, 25, 50], terminalMaxEventCount: 15,…}
+darkMode
+: 
+true
+defaultLiveLeague
+: 
+679
+desktoplivechat
+: 
+false
+kingOdd
+: 
+true
+kingOddHighLight
+: 
+{sports: {1: {-1: {preValue: "3,8", preDetail: "3,8", liveDetail: "3,8"}},…},…}
+livechat
+: 
+false
+shortbetslip
+: 
+true
+showCombo
+: 
+true
+sorumluOyun
+: 
+true
+summarytable
+: 
+true
+waceoneDesktopLiveChat
+: 
+true
+globalConfig
+: 
+{,…}
+coupon
+: 
+{maxPrice: 40000, minPrice: 100, maxMultiCount: 50, maxLiveMultiCount: 50, maxEarning: 25000000,…}
+maxEarning
+: 
+25000000
+maxEventCount
+: 
+20
+maxLiveMultiCount
+: 
+50
+maxMultiCount
+: 
+50
+maxPrice
+: 
+40000
+minMultiPrice
+: 
+20000
+minPrice
+: 
+100
+taxLimit
+: 
+66935
+taxPercentage
+: 
+20
+other
+: 
+{phase: 5, eventChat: true, balanceReset: 50}
+balanceReset
+: 
+50
+eventChat
+: 
+true
+phase
+: 
+5
+soccerPool
+: 
+{maxColumn: 2500, columnPrice: 10}
+columnPrice
+: 
+10
+maxColumn
+: 
+2500
+nextDrawExpectedWin
+: 
+59192374.46
+payinEndDate
+: 
+"2026-12-26T15:25:00"
+platform
+: 
+"WEB"
+sportotoProgramName
+: 
+"26-27 Aralık"
+isSuccess
+: 
+true
+message
+: 
+""
+
+
+Request URL
+https://contentv2.iddaa.com/appconfig?platform=WEB
+Request method
+GET
+Status code
+200 OK
+Remote address
+212.102.38.109:443
+Referrer policy
+strict-origin-when-cross-origin
+access-control-allow-credentials
+true
+access-control-allow-headers
+Content-Type, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-File-Name
+access-control-allow-methods
+POST,GET,PUT,PATCH,DELETE,OPTIONS
+access-control-allow-origin
+*
+age
+30
+allow
+GET, HEAD, OPTIONS
+cache-control
+max-age=60
+content-encoding
+gzip
+content-type
+application/json; charset=utf-8
+date
+Thu, 24 Dec 2026 17:48:41 GMT
+server
+MerlinCDN
+vary
+Origin
+via
+HTTP/2.0 Merlin CDN
+x-cache-status
+HIT
+x-edge
+200g-prg-dp-s06
+x-midtier
+tr-ist-sh-s14
+:authority
+contentv2.iddaa.com
+:method
+GET
+:path
+/appconfig?platform=WEB
+:scheme
+https
+accept
+application/json, text/plain, */*
+accept-encoding
+gzip, deflate, br, zstd
+accept-language
+tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7
+cache-control
+no-cache
+client-transaction-id
+5568019c-09a1-4dc6-90b1-4480c482517d
+origin
+https://www.iddaa.com
+platform
+mobile-web
+pragma
+no-cache
+priority
+u=1, i
+referer
+https://www.iddaa.com/
+sec-ch-ua
+"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+sec-ch-ua-mobile
+?1
+sec-ch-ua-platform
+"iOS"
+sec-fetch-dest
+empty
+sec-fetch-mode
+cors
+sec-fetch-site
+same-site
+timestamp
+1798134519759
+user-agent
+Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1
+
+
+
+
+https://www.googleadservices.com/pagead/conversion/712991826/?random=1798134519914&cv=11&fst=1798134519914&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6cg1v9166984184z8812223841za20gzb812223841zd812223841xeaxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616985~115938466~115938468~120213116~120385422~123322201~124411063~125040403~125040411&u_w=402&u_h=874&url=https%3A%2F%2Fwww.iddaa.com%2Fprogram%2Ffutbol%2Fmac-detay%2F2%2F3452283%2Ftum-oranlar&rcb=2&label=z1xxCKHp-sMBENLI_dMC&capi=2&frm=0&tiba=Ma%C3%A7%20Detay&bttype=purchase&value=0&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=856066426.1795698799&uaa=&uab=64&uafvl=Google%2520Chrome%3B159.0.8154.113%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.113&uamb=1&uam=iPhone&uap=iOS&uapv=18.5&uaw=0&ec_mode=a&oid=GG_1760459536.1798134520&oidsrc=3&ecsid=594524641.1798125909&_tu=CBA&gcl_ctr=371~0~0~0&gap.last_random=1798134511149&gap.last_label=RqOuCNnx5u0YENLI_dMC&category=acrcp_v1_512&em=tv.1&emd=tvd.1&ept=5
+Request method
+GET
+Status code
+200 OK
+Remote address
+172.217.21.226:443
+Referrer policy
+strict-origin-when-cross-origin
+access-control-allow-credentials
+true
+access-control-allow-origin
+https://www.iddaa.com
+alt-svc
+h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+cache-control
+no-cache, must-revalidate
+content-disposition
+attachment; filename="f.txt"
+content-encoding
+br
+content-length
+1290
+content-type
+application/json; charset=UTF-8
+cross-origin-resource-policy
+cross-origin
+date
+Thu, 24 Dec 2026 17:48:41 GMT
+expires
+Fri, 01 Jan 1990 00:00:00 GMT
+p3p
+policyref="https://www.googleadservices.com/pagead/p3p.xml", CP="NOI DEV PSA PSD IVA IVD OTP OUR OTR IND OTC"
+pragma
+no-cache
+server
+cafe
+timing-allow-origin
+*
+x-content-type-options
+nosniff
+x-xss-protection
+0
+:authority
+www.googleadservices.com
+:method
+GET
+:path
+/pagead/conversion/712991826/?random=1798134519914&cv=11&fst=1798134519914&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6cg1v9166984184z8812223841za20gzb812223841zd812223841xeaxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616985~115938466~115938468~120213116~120385422~123322201~124411063~125040403~125040411&u_w=402&u_h=874&url=https%3A%2F%2Fwww.iddaa.com%2Fprogram%2Ffutbol%2Fmac-detay%2F2%2F3452283%2Ftum-oranlar&rcb=2&label=z1xxCKHp-sMBENLI_dMC&capi=2&frm=0&tiba=Ma%C3%A7%20Detay&bttype=purchase&value=0&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=856066426.1795698799&uaa=&uab=64&uafvl=Google%2520Chrome%3B159.0.8154.113%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.113&uamb=1&uam=iPhone&uap=iOS&uapv=18.5&uaw=0&ec_mode=a&oid=GG_1760459536.1798134520&oidsrc=3&ecsid=594524641.1798125909&_tu=CBA&gcl_ctr=371~0~0~0&gap.last_random=1798134511149&gap.last_label=RqOuCNnx5u0YENLI_dMC&category=acrcp_v1_512&em=tv.1&emd=tvd.1&ept=5
+:scheme
+https
+accept
+*/*
+accept-encoding
+gzip, deflate, br, zstd
+accept-language
+tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7
+cache-control
+no-cache
+origin
+https://www.iddaa.com
+pragma
+no-cache
+priority
+u=1, i
+referer
+https://www.iddaa.com/
+sec-ch-ua
+"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+sec-ch-ua-mobile
+?1
+sec-ch-ua-platform
+"iOS"
+sec-fetch-dest
+empty
+sec-fetch-mode
+cors
+sec-fetch-site
+cross-site
+sec-fetch-storage-access
+active
+user-agent
+Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1
+x-browser-channel
+stable
+x-browser-copyright
+Copyright 2026 Google LLC. All Rights Reserved.
+x-browser-validation
+X+YVecfWcHuU8uFHJHg34QeRZfc6ED/9IDPpvmRK1nw1OTkzNzgx
+x-browser-year
+2026
+x-client-data
+CKmdygEIlaHLAQiFoM0BGLz+lDA=
+Decoded:
+message ClientVariations {
+  // Active client experiment variation IDs
+  repeated int32 variation_id = [3313321, 3330197, 3362821];
+  // Active client experiment variation IDs that trigger server-side behavior
+  repeated int32 trigger_variation_id = [101007164];
+}
+x-sec-ch-ua-not-a-border
+wgqzyfsbbyzrgxryyxzfbsqsgcxxxqce
+
+event: message data: {fetch: [,…], options: {,…}}
+fetch
+: 
+[,…]
+0
+: 
+"https://googleads.g.doubleclick.net/pagead/viewthroughconversion/712991826/?random=1070037070&cv=11&fst=1798134519914&fmt=8&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6cg1v9166984184z8812223841za20gzb812223841zd812223841xeaxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616985~115938466~115938468~120213116~120385422~123322201~124411063~125040403~125040411&u_w=402&u_h=874&url=https%3A%2F%2Fwww.iddaa.com%2Fprogram%2Ffutbol%2Fmac-detay%2F2%2F3452283%2Ftum-oranlar&rcb=2&label=z1xxCKHp-sMBENLI_dMC&capi=2&frm=0&tiba=Ma%C3%A7%20Detay&value=0&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=856066426.1795698799&uaa=&uab=64&uafvl=Google%2520Chrome%3B159.0.8154.113%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.113&uamb=1&uam=iPhone&uap=iOS&uapv=18.5&uaw=0&ec_mode=a&oidsrc=3&ecsid=594524641.1798125909&_tu=CBA&gcl_ctr=371~0~0~0&gap.last_random=1798134511149&gap.last_label=RqOuCNnx5u0YENLI_dMC&category=acrcp_v1_512&em=tv.1&emd=tvd.1&ept=5&ct_cookie_present=false&eoid=CkcKEAiAorPZBhDG2abfz4GDlFESMwCo_UTf2lBFwvZgrlRWdpwUm2UFIA445qQ1WFlf5-fz7g6crL8sAHB4kcfN2SVjrQG3KfD_BwE&crd=CLTesQII8t-xAgit4bECCK_hsQIIobixAgixwbECCLDBsQIIscOxAgiKxbECCMLJsQII1-ixAgjY9LECCLTGsQII4dOxAgjf87ECCIfbsQII08WxAgjrzLECCO3OsQII1c-xAgiK8rECCPTasQII4uqxAgjo7rECCLjysQIIkuuxAgj56rECCJz0sQIIl9SxAgjJ27ECCKbdsQIIsN6xAgiA27ECCM3hsQIiAQIwAQ&cerd=ChjI7L4tiJa_Lcyjvy2_pb8txq2_LYDBvy0&eitems=ChAIgKKz2QYQuPqHruS9xIsHEh0Ap8zzlH5VIWBVRrmMTbrwNaOX5aOvNbBLDIJ3zA&fsk=ChEIgKKz2QYQtKPw2p3W8PbmARIsAAr5eMtKTy57jPBYIfCj0vL4sSNsrW7vMuihfC-EklQF1sg5E9nRuZeFrnkaAuY9&pscrd=IhMIh-2Ui83smAMVBraEBx0hrhMhOhZodHRwczovL3d3dy5pZGRhYS5jb20vQlhDaEVJZ0tLejJRWVFsNHVzMTRPZWp1Nm5BUkl0QUozTXFHMDVVNFhCZkJDN1VOWGFqOE9MSGRLM2ZITVV3Y1lRNzNsOXE5ZUtCVmVRdGNvUGVCbGxCY0xJegwICWIICAAQABgAIAA"
+options
+: 
+{,…}
+fallback_url
+: 
+"https://www.google.com/pagead/1p-conversion/712991826/?random=1070037070&cv=11&fst=1798134519914&fmt=8&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45be6cg1v9166984184z8812223841za20gzb812223841zd812223841xeaxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616985~115938466~115938468~120213116~120385422~123322201~124411063~125040403~125040411&u_w=402&u_h=874&url=https%3A%2F%2Fwww.iddaa.com%2Fprogram%2Ffutbol%2Fmac-detay%2F2%2F3452283%2Ftum-oranlar&rcb=2&label=z1xxCKHp-sMBENLI_dMC&capi=2&frm=0&tiba=Ma%C3%A7%20Detay&value=0&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=856066426.1795698799&uaa=&uab=64&uafvl=Google%2520Chrome%3B159.0.8154.113%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.113&uamb=1&uam=iPhone&uap=iOS&uapv=18.5&uaw=0&ec_mode=a&oidsrc=3&ecsid=594524641.1798125909&_tu=CBA&gcl_ctr=371~0~0~0&gap.last_random=1798134511149&gap.last_label=RqOuCNnx5u0YENLI_dMC&category=acrcp_v1_512&em=tv.1&emd=tvd.1&ept=5&ct_cookie_present=false&eoid=CkcKEAiAorPZBhDG2abfz4GDlFESMwCo_UTf2lBFwvZgrlRWdpwUm2UFIA445qQ1WFlf5-fz7g6crL8sAHB4kcfN2SVjrQG3KfD_BwE&crd=CLTesQII8t-xAgit4bECCK_hsQIIobixAgixwbECCLDBsQIIscOxAgiKxbECCMLJsQII1-ixAgjY9LECCLTGsQII4dOxAgjf87ECCIfbsQII08WxAgjrzLECCO3OsQII1c-xAgiK8rECCPTasQII4uqxAgjo7rECCLjysQIIkuuxAgj56rECCJz0sQIIl9SxAgjJ27ECCKbdsQIIsN6xAgiA27ECCM3hsQIiAQIwAQ&cerd=ChjI7L4tiJa_Lcyjvy2_pb8txq2_LYDBvy0&eitems=ChAIgKKz2QYQuPqHruS9xIsHEh0Ap8zzlH5VIWBVRrmMTbrwNaOX5aOvNbBLDIJ3zA&fsk=ChEIgKKz2QYQtKPw2p3W8PbmARIsAAr5eMtKTy57jPBYIfCj0vL4sSNsrW7vMuihfC-EklQF1sg5E9nRuZeFrnkaAuY9&pscrd=IhMIh-2Ui83smAMVBraEBx0hrhMhOhZodHRwczovL3d3dy5pZGRhYS5jb20vQlhDaEVJZ0tLejJRWVFsNHVzMTRPZWp1Nm5BUkl0QUozTXFHMDVVNFhCZkJDN1VOWGFqOE9MSGRLM2ZITVV3Y1lRNzNsOXE5ZUtCVmVRdGNvUGVCbGxCY0xJegwICWIICAAQABgAIAA&gcp=3"
+fallback_url_method
+: 
+"fetch"
+
+
+
+
+{isSuccess: true,…}
+data
+: 
+{lg: {i: 1983, n: "Türkiye Kupası", lu: "https://i.iddaa.com/i/iddaa/90/tr.png",…},…}
+a
+: 
+{n: "Eskişehirspor",…}
+c
+: 
+0
+hc
+: 
+0
+lu
+: 
+"https://smart-images.iddaa.com/soccer-team-logo/ebb2de94-799b-4707-a95b-a431a5d36f9e.png"
+n
+: 
+"Eskişehirspor"
+r
+: 
+0
+sc
+: 
+0
+sfh
+: 
+0
+sr
+: 
+0
+y
+: 
+0
+bp
+: 
+1
+ei
+: 
+3452283
+h
+: 
+{n: "Beşiktaş",…}
+c
+: 
+0
+hc
+: 
+0
+lu
+: 
+"https://smart-images.iddaa.com/soccer-team-logo/74eada54-ce53-4524-b82c-5710bac4bc80.png"
+n
+: 
+"Beşiktaş"
+r
+: 
+0
+sc
+: 
+0
+sfh
+: 
+0
+sr
+: 
+0
+y
+: 
+0
+ima
+: 
+false
+inv
+: 
+false
+lfi
+: 
+false
+lg
+: 
+{i: 1983, n: "Türkiye Kupası", lu: "https://i.iddaa.com/i/iddaa/90/tr.png",…}
+cc
+: 
+"TR"
+dlu
+: 
+"https://smart-images.iddaa.com/soccer-league-logo/9c63a624-6677-483a-80b2-3e13d7b096ed.png"
+i
+: 
+1983
+lu
+: 
+"https://i.iddaa.com/i/iddaa/90/tr.png"
+n
+: 
+"Türkiye Kupası"
+m
+: 
+18
+s
+: 
+2
+sai
+: 
+"5k0a14hl6lew8hizdcxblx775"
+sei
+: 
+"c3t64qofej7uxl67xhp8coaac"
+shi
+: 
+"2ez9cvam9lp9jyhng3eh3znb4"
+sli
+: 
+"7af85xa75vozt2l4hzi6ryts7"
+sp
+: 
+1
+src
+: 
+"Perform"
+st
+: 
+2
+ttw
+: 
+false
+w
+: 
+{shi: "3050", sai: "6364", src: "BetRadar", sei: "77499748"}
+sai
+: 
+"6364"
+sei
+: 
+"77499748"
+shi
+: 
+"3050"
+src
+: 
+"BetRadar"
+isSuccess
+: 
+true
+message
+: 
+""
+
+
+Request URL
+https://statisticsv2.iddaa.com/statistics/soccer/match-card/3452283?isLive=true
+Request method
+GET
+Status code
+200 OK
+Remote address
+212.102.38.109:443
+Referrer policy
+strict-origin-when-cross-origin
+access-control-allow-credentials
+true
+access-control-allow-headers
+Content-Type, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-File-Name
+access-control-allow-methods
+POST,GET,PUT,PATCH,DELETE,OPTIONS
+access-control-allow-origin
+*
+age
+6
+allow
+GET, HEAD, OPTIONS
+cache-control
+no-cache, no-store, max-age=0, must-revalidate
+content-encoding
+gzip
+content-type
+application/json; charset=utf-8
+date
+Thu, 24 Dec 2026 17:48:41 GMT
+expires
+Mon, 01 Jan 1990 00:00:00 GMT
+pragma
+no-cache
+server
+MerlinCDN
+via
+HTTP/2.0 Merlin CDN
+x-cache-status
+HIT
+x-edge
+200g-prg-dp-s06
+x-midtier
+tr-ist-sh-s15
+:authority
+statisticsv2.iddaa.com
+:method
+GET
+:path
+/statistics/soccer/match-card/3452283?isLive=true
+:scheme
+https
+accept
+application/json, text/plain, */*
+accept-encoding
+gzip, deflate, br, zstd
+accept-language
+tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7
+cache-control
+no-cache
+client-transaction-id
+83d902f1-5a17-43e3-b56d-7fbb4365d295
+origin
+https://www.iddaa.com
+platform
+mobile-web
+pragma
+no-cache
+priority
+u=1, i
+referer
+https://www.iddaa.com/
+sec-ch-ua
+"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+sec-ch-ua-mobile
+?1
+sec-ch-ua-platform
+"iOS"
+sec-fetch-dest
+empty
+sec-fetch-mode
+cors
+sec-fetch-site
+same-site
+timestamp
+1798134519759
+user-agent
+Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1
