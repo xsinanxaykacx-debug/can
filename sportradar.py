@@ -358,8 +358,9 @@ def store_match_info(conn, payload, captured_at):
     columns = {
         row[1] for row in conn.execute("PRAGMA table_info(matches)").fetchall()
     }
-    required = {"sportradar_match_id", "home", "away", "league", "last_score",
-                "minute", "status", "active", "last_seen"}
+    required = {"sportradar_match_id", "sportradar_metadata_json", "home",
+                "away", "league", "last_score", "minute", "status",
+                "active", "last_seen"}
     if not required.issubset(columns):
         # Standalone parser tests / legacy databases may not have the canonical
         # match table yet. Do not create a parallel provider match record.
@@ -385,13 +386,23 @@ def store_match_info(conn, payload, captured_at):
             minute=COALESCE(?, minute),
             status=COALESCE(NULLIF(?, ''), status),
             active=CASE WHEN ? IN ('ended','closed','finished','complete') THEN 0 ELSE active END,
+            sportradar_metadata_json=?,
             last_seen=?
         WHERE sportradar_match_id=?
         """,
         (
             item["home_team"] or "", item["away_team"] or "",
             " · ".join(part for part in (item["country"], item["tournament"]) if part),
-            score, minute, status, status.casefold(), captured_at, item["match_id"],
+            score, minute, status, status.casefold(),
+            _canonical_json({
+                "coverage": item["coverage"],
+                "metadata": item["metadata"],
+                "home_team_id": item["home_team_id"],
+                "away_team_id": item["away_team_id"],
+                "period": item["period"],
+                "played_seconds": item["played_seconds"],
+            }),
+            captured_at, item["match_id"],
         ),
     )
     return item if cur.rowcount else None
