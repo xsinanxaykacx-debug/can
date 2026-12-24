@@ -76,6 +76,40 @@ def _make_row():
     }
 
 
+def test_current_odds_websocket_records_all_changes_in_same_minute(monkeypatch):
+    monkeypatch.setattr(srv, "_db_conn", lambda: None)
+    row = _make_row()
+    row["minute"] = "65"
+    srv.MATRIX["2026-12-19|17:00|A|B"] = row
+    srv.WS_MINUTES["123"] = {"minute": "65", "updated_at": "2026-12-24T13:00:00"}
+
+    def frame(odd):
+        return json.dumps({
+            "target": "currentOdds",
+            "arguments": [{
+                "eid": "123",
+                "m": [{
+                    "st": 4, "sov": "",
+                    "o": [
+                        {"n": "1", "odd": odd},
+                        {"n": "0", "odd": 3.30},
+                        {"n": "2", "odd": 5.10},
+                    ],
+                }],
+            }],
+        })
+
+    # Tek WebSocket payload'ına art arda gelen üç fiyat değişimi.
+    srv._handle_ws_frame(frame(1.42) + frame(1.38) + frame(1.45) + frame(1.45))
+
+    slot = row["dk"]["65"]
+    assert slot["MS1"] == "1,45"
+    assert [item["value"] for item in slot["_odds_history"]["MS1"]] == [
+        "1,42", "1,38", "1,45"
+    ]
+    assert srv._market_export_value(slot, "MS1") == "1,42 - 1,38 - 1,45"
+
+
 def test_websocket_persists_carried_gaps_even_when_current_cell_exists():
     """
     65. dakika slot'u var, WS 68 gönderiyor.
