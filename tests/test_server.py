@@ -1063,14 +1063,16 @@ def test_fetch_iddaa_live_uses_one_match_feed_and_keeps_sportradar_id(monkeypatc
         if url.endswith("/sportsbook/competitions"):
             return {"data": [{"i": 9, "n": "Stars League", "cid": "IQ"}]}
         if "sportsbook/events" in url:
-            return {"data": {"events": [{
-                "sid": 1, "s": 1, "i": 3478537, "bri": 77872558,
-                "ci": 9, "d": 1798126200,
-                "hn": "Karbalaa", "an": "Diyala FC",
-                "sc": {"home": 0, "away": 1},
-                "min": 71,
-                "m": [{"st": 1, "sov": "", "o": [{"n": "1", "o": 2.5}]}],
-            }]}}
+            return {"data": {
+                "events": [{
+                    "sid": 1, "s": 1, "i": 3478537, "bri": 77872558,
+                    "ci": 9, "d": 1798126200,
+                    "hn": "Karbalaa", "an": "Diyala FC",
+                    "min": 71,
+                    "m": [{"st": 1, "sov": "", "o": [{"n": "1", "o": 2.5}]}],
+                }],
+                "sc": {"3478537": {"score": "0-1", "min": 71}},
+            }}
         raise AssertionError("Beklenmeyen ikinci maç/veri endpoint'i: " + url)
 
     monkeypatch.setattr(srv, "http_json", fake_http_json)
