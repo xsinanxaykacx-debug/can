@@ -740,3 +740,56 @@ def test_similar_match_without_movement_keeps_odds_only_score(conn):
     assert item["movement_similarity_score"] is None
     assert item["movement_compared_markets"] == 0
     assert item["similarity_score"] == item["odds_similarity_score"]
+
+
+def test_historical_probabilities_show_wide_wilson_interval_for_three_of_three():
+    candidates = [{"final_score": "0-1"} for _ in range(3)]
+    result = db._historical_result_probabilities(candidates)
+
+    assert result["sample_count"] == 3
+    assert result["sample_reliability"]["level"] == "very_low"
+    ms = next(item for item in result["markets"] if item["key"] == "MS")
+    away = next(item for item in ms["options"] if item["key"] == "2")
+    assert away["count"] == 3
+    assert away["pct"] == 100.0
+    assert away["ci95_low"] == 43.9
+    assert away["ci95_high"] == 100.0
+
+
+def test_historical_probabilities_use_wilson_interval_for_zero_successes():
+    result = db._historical_result_probabilities(
+        [{"final_score": "0-1"} for _ in range(3)]
+    )
+    ms = next(item for item in result["markets"] if item["key"] == "MS")
+    home = next(item for item in ms["options"] if item["key"] == "1")
+    assert home["pct"] == 0.0
+    assert home["ci95_low"] == 0.0
+    assert home["ci95_high"] == 56.1
+
+
+def test_historical_probabilities_sample_reliability_thresholds():
+    cases = [
+        (0, "veri_yok"),
+        (3, "very_low"),
+        (10, "low"),
+        (30, "moderate"),
+        (100, "larger"),
+    ]
+    for count, expected_level in cases:
+        result = db._historical_result_probabilities(
+            [{"final_score": "1-0"} for _ in range(count)]
+        )
+        assert result["sample_reliability"]["level"] == expected_level
+        for market in result["markets"]:
+            for option in market["options"]:
+                if count == 0:
+                    assert option["ci95_low"] is None
+                    assert option["ci95_high"] is None
+                else:
+                    assert 0 <= option["ci95_low"] <= option["ci95_high"] <= 100
+
+
+def test_historical_probabilities_report_wilson_method_and_confidence_level():
+    result = db._historical_result_probabilities([{"final_score": "1-1"}])
+    assert result["interval_method"] == "Wilson"
+    assert result["confidence_level"] == 95
