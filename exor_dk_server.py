@@ -3179,9 +3179,10 @@ def _extract_live_minute(raw):
 
 
 def fetch_iddaa_live(custom_url=""):
+    # Tek maç listesi girişi: yalnız futbol canlı etkinlik akışı.
+    # type=0 ikinci bir paralel maç listesi olarak sorgulanmaz.
     urls = [custom_url] if custom_url else [
         "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0",
-        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0",
     ]
 
     comp_map = {}
@@ -3298,6 +3299,8 @@ def fetch_iddaa_live(custom_url=""):
                 item = {
                     "id": event_id,
                     "event_id": event_id,
+                    # İddaa event ID ile Sportradar Gismo maç ID aynı kayıtta tutulur.
+                    "sportradar_match_id": str(event.get("bri") or "").strip(),
                     "date": date_str,
                     "time": time_str,
                     "league": league,
@@ -3954,7 +3957,16 @@ def ingest(events, source_label="iddaa"):
                 event.get("league") or event.get("ci") or "Diğer Lig"
             )
 
-            key = f"{date}|{time_s}|{home}|{away}"
+            event_id = str(event.get("event_id") or event.get("id") or "").strip()
+            # Maçın anahtarı sağlayıcı kimliğidir; saat/takım yazımı değişince
+            # aynı maç için ikinci MATRIX satırı açılmaz.
+            key = next(
+                (
+                    existing_key for existing_key, existing_row in MATRIX.items()
+                    if event_id and str(existing_row.get("event_id") or "") == event_id
+                ),
+                event_id or f"{date}|{time_s}|{home}|{away}",
+            )
             seen_keys.add(key)
 
             row = MATRIX.setdefault(
@@ -3965,9 +3977,8 @@ def ingest(events, source_label="iddaa"):
                     "league": league,
                     "home": home,
                     "away": away,
-                    "event_id": str(
-                        event.get("event_id") or event.get("id") or ""
-                    ),
+                    "event_id": event_id,
+                    "sportradar_match_id": str(event.get("sportradar_match_id") or "").strip(),
                     "last_dk": 0,
                     "last_poll": 0,
                     "last_score": "",
@@ -3982,10 +3993,6 @@ def ingest(events, source_label="iddaa"):
                 row["active"] = True
                 row["missing_polls"] = 0
 
-            event_id = str(
-                event.get("event_id") or event.get("id") or ""
-            )
-
             if event_id and (
                 event_id in FINISHED_EVENT_IDS or row.get("status") == "ended"
             ):
@@ -3996,8 +4003,11 @@ def ingest(events, source_label="iddaa"):
 
             if event_id:
                 row["event_id"] = event_id
+            sportradar_match_id = str(event.get("sportradar_match_id") or "").strip()
+            if sportradar_match_id:
+                row["sportradar_match_id"] = sportradar_match_id
 
-            ws_minute = _fresh_ws_minute(event_id) if event_id else None
+            ws_minute = None  # Dakika bu tek polling girişinden; ayrı WS hattı kullanılmaz.
             rest_minute = _extract_live_minute(event)
             if ws_minute is not None:
                 minute = ws_minute
@@ -4111,8 +4121,8 @@ def ingest(events, source_label="iddaa"):
                                 )
                     if seen_keys:
                         active_keys = {
-                            key for key, row in MATRIX.items()
-                            if row.get("active")
+                            f"{row.get('date','')}|{row.get('time','')}|{row.get('home','')}|{row.get('away','')}"
+                            for row in MATRIX.values() if row.get("active")
                         }
                         _db_mark_inactive(conn, active_keys, now_iso)
                     conn.execute("COMMIT")
@@ -5178,7 +5188,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/start":
 
             POLL_STOP.clear()
-            start_ws_capture()
 
             with LOCK:
 
@@ -5208,8 +5217,6 @@ class Handler(BaseHTTPRequestHandler):
                 LAST_LOG = "Veri toplama durduruldu."
 
         elif path == "/api/once":
-
-            start_ws_capture()
 
             try:
                 fetch_once(mode, url)
@@ -5495,8 +5502,6 @@ if __name__ == "__main__":
                     print(f"[DB TEMİZLİK HATA] {exc}")
 
         threading.Thread(target=_cleanup_loop, daemon=True).start()
-
-        start_ws_capture()
 
         try:
 
