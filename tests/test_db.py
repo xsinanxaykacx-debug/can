@@ -110,6 +110,7 @@ def test_matches_event_id_has_partial_unique_index(conn):
         for row in conn.execute("PRAGMA index_list(matches)").fetchall()
     }
     assert "idx_matches_event_id_unique" in indexes
+    assert "idx_matches_sportradar_id_unique" in indexes
 
     row = _sample_row()
     db.upsert_match(conn, row, "2026-12-19T10:00:00")
@@ -1012,3 +1013,49 @@ def test_similar_match_query_uses_minute_range_and_keeps_exact_score_filter(conn
     )
     assert len(result["matches"]) == 1
     assert result["matches"][0]["home"] == "Historical"
+
+
+def test_legacy_match_link_is_migrated_into_canonical_match_row(tmp_path):
+    import sqlite3
+
+    db.close_all()
+    path = str(tmp_path / "legacy-links.db")
+    legacy = sqlite3.connect(path)
+    legacy.execute("""
+        CREATE TABLE matches(
+            id INTEGER PRIMARY KEY, match_key TEXT UNIQUE NOT NULL,
+            event_id TEXT, date TEXT, time TEXT, league TEXT,
+            home TEXT, away TEXT, last_score TEXT, minute TEXT,
+            status TEXT DEFAULT '', active INTEGER DEFAULT 1,
+            first_seen TEXT, last_seen TEXT
+        )
+    """)
+    legacy.execute("""
+        INSERT INTO matches VALUES(
+            1, '2026-12-24|18:30|Karbalaa|Diyala FC', '3478537',
+            '2026-12-24', '18:30', 'Irak Ligi', 'Karbalaa',
+            'Diyala FC', '0-1', '71', 'live', 1, 't0', 't0'
+        )
+    """)
+    legacy.execute("""
+        CREATE TABLE sportradar_match_links(
+            sportradar_match_id TEXT, iddaa_event_id TEXT
+        )
+    """)
+    legacy.execute(
+        "INSERT INTO sportradar_match_links VALUES(?,?)",
+        ("77872558", "3478537"),
+    )
+    legacy.commit()
+    legacy.close()
+
+    conn = db.init_db(path)
+    try:
+        row = conn.execute(
+            "SELECT event_id, sportradar_match_id FROM matches WHERE id=1"
+        ).fetchone()
+        assert row["event_id"] == "3478537"
+        assert row["sportradar_match_id"] == "77872558"
+        assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
+    finally:
+        db.close_all()
