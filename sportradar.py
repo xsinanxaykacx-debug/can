@@ -156,6 +156,7 @@ def normalize_match_info(payload):
         "played_seconds": _int_or_none(timeinfo.get("played")),
         "coverage": coverage,
         "metadata": {
+            "_dt": _dict(root.get("_dt")),
             "match": match,
             "country": country,
             "tournament": tournament,
@@ -222,6 +223,8 @@ def normalize_timeline(payload):
 def init_schema(conn):
     """Install Sportradar tables and migrate the early hash-unique snapshot schema."""
     conn.executescript(SCHEMA)
+    import sportradar_matching
+    sportradar_matching.init_schema(conn)
     indexes = conn.execute(
         "PRAGMA index_list(sportradar_stats_snapshots)"
     ).fetchall()
@@ -342,7 +345,9 @@ def capture_response(conn, url, http_status, payload, captured_at):
         if body_match_id != url_match_id:
             raise ValueError("match_info URL ve gövde maç kimlikleri farklı")
         store_match_info(conn, payload, captured_at)
-        result = {"match_saved": True}
+        import sportradar_matching
+        matching = sportradar_matching.run_auto_matching(conn, captured_at)
+        result = {"match_saved": True, "matching": matching}
     elif feed == "match_detailsextended":
         stats = normalize_stats(payload)
         body_match_id = stats.get("match_id")
