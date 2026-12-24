@@ -894,3 +894,8 @@ def test_similar_matches_count_final_no_goal_as_observed_but_exclude_unknown_tim
         assert stats[window]["ci95_low"] == 0.0
         assert stats[window]["ci95_high"] == 79.3
 
+    # Genel sonraki gol sayacı da yalnızca gözlemlenebilir maçları paydaya alır.
+    assert result["summary"]["goal_after_count"] == 0
+    assert result["summary"]["goal_after_sample_count"] == 1
+    assert result["summary"]["goal_after_pct"] == 0.0
+
