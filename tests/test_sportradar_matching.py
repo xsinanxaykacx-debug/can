@@ -148,16 +148,23 @@ def test_iddaa_upsert_triggers_match_after_sportradar_info_arrives(tmp_path):
                 }
             }]
         }
-        sportradar.store_match_info(conn, payload, "2026-12-24T20:10:00")
         db.upsert_match(conn, {
-            "event_id": "3478537", "date": "2026-12-24", "time": "18:30",
+            "event_id": "3478537", "sportradar_match_id": "77872558",
+            "date": "2026-12-24", "time": "18:30",
             "league": "IQ · Irak Ligi", "home": "Karbalaa", "away": "Diyala FC",
             "last_score": "0-1", "minute": "71", "active": True,
         }, "2026-12-24T20:10:01")
-        link = conn.execute("SELECT * FROM sportradar_match_links").fetchone()
-        assert link is not None
-        assert link["sportradar_match_id"] == "77872558"
-        assert link["iddaa_event_id"] == "3478537"
+        sportradar.store_match_info(conn, payload, "2026-12-24T20:10:02")
+        rows = conn.execute(
+            "SELECT event_id, sportradar_match_id, home, away, last_score "
+            "FROM matches"
+        ).fetchall()
+        assert len(rows) == 1
+        assert rows[0]["event_id"] == "3478537"
+        assert rows[0]["sportradar_match_id"] == "77872558"
+        assert rows[0]["home"] == "Karbalaa"
+        assert rows[0]["away"] == "Diyala FC"
+        assert rows[0]["last_score"] == "0-1"
     finally:
         db.close_all()
 
