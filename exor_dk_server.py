@@ -1116,7 +1116,7 @@ function renderBotExAutoResults(results){
    '<td>'+esc(match.home)+' – '+esc(match.away)+'</td>'+
    '<td>'+esc(match.matched_minute||result.minute||'')+'</td>'+
    '<td>'+esc(match.minute_score)+'</td><td>'+esc(match.final_score)+'</td>'+
-   '<td>%'+esc(match.similarity_score??'—')+'</td></tr>').join('');
+   '<td>%'+esc(match.odds_similarity_score??'—')+'</td><td>%'+esc(match.movement_similarity_score??'—')+'</td><td>%'+esc(match.similarity_score??'—')+'</td></tr>').join('');
   const sampleText=esc(reliability.label||'Değerlendirilemedi');
   return '<section class="botex-result-card"><h5>'+esc(heading)+'</h5>'+
    '<div class="similar-note">Hedef DK'+esc(result.minute||'—')+
@@ -1126,8 +1126,8 @@ function renderBotExAutoResults(results){
    '<div class="similar-note">Örneklem güvenilirliği: <b>'+sampleText+'</b></div>'+
    '<div class="botex-markets">'+marketCards+goalCards+'</div>'+
    '<div class="similar-note">Tarihsel frekanslar gerçekleşmiş final skorlarından hesaplanır; tahmin veya garanti değildir. %95 Wilson güven aralıkları mevcut manuel analiz kartlarında ayrıntılı olarak gösterilir.</div>'+
-   '<div class="botex-matches"><table><thead><tr><th>Tarih</th><th>Tarihsel maç</th><th>Eşleşen DK</th><th>DK skoru</th><th>Final</th><th>Benzerlik</th></tr></thead>'+
-   '<tbody>'+(matchRows||'<tr><td colspan="6">Bu koşullarda eşleşme bulunamadı.</td></tr>')+
+   '<div class="botex-matches"><table><thead><tr><th>Tarih</th><th>Tarihsel maç</th><th>Eşleşen DK</th><th>DK skoru</th><th>Final</th><th>Oran puanı</th><th>Hareket puanı</th><th>Toplam puan</th></tr></thead>'+
+   '<tbody>'+(matchRows||'<tr><td colspan="8">Bu koşullarda eşleşme bulunamadı.</td></tr>')+
    '</tbody></table></div></section>';
  }).join('');
 }
@@ -1139,7 +1139,7 @@ async function runBotExAutoAnalysis(){
  const output=document.querySelector('#botExAutoOutput');
  const button=document.querySelector('#botExAutoRun');
  if(!key){status.textContent='Önce analiz edilecek maçı seç.';return;}
- const minuteMatch=String(minute||'').match(/^(\\d+)(?:\\+(\\d+))?$/);
+ const minuteMatch=String(minute||'').match(/^(\d+)(?:\+(\d+))?$/);
  if(!minuteMatch){status.textContent='Seçilen maç için geçerli dakika/oran kaydı bulunamadı.';return;}
  const targetMinute=Number(minuteMatch[1])+Number(minuteMatch[2]||0);
  if(!Number.isInteger(targetMinute)||targetMinute<1||targetMinute>130){status.textContent='Seçilen dakika aralık dışında.';return;}
@@ -1183,7 +1183,7 @@ async function runBotExAutoAnalysis(){
    renderBotExAutoResults(analyses);
   }
  }finally{
-  if(DETAIL_KEY===key)button.disabled=false;
+  button.disabled=false;
  }
 }
 
@@ -4446,7 +4446,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 result = dbmod.find_similar_live_matches(
                     conn, match_key, minute_key, target_slot["odds"],
-                    tolerance=tolerance_raw, limit=100, market_keys=market_keys,
+                    tolerance=tolerance_raw, limit=500, market_keys=market_keys,
                     min_minute=min_minute_raw or None,
                     max_minute=max_minute_raw or None,
                     target_score=target_slot["sk"],
