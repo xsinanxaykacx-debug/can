@@ -468,8 +468,9 @@ def get_match_minute_slot(conn, match_key, minute_key):
 
 
 def find_similar_live_matches(conn, match_key, minute_key, target_odds,
-                              tolerance=0.05, limit=100, market_keys=None):
-    """Aynı dakikadaki oran vektörüne benzeyen tamamlanmış CANORAN maçlarını bul."""
+                              tolerance=0.05, limit=100, market_keys=None,
+                              min_minute=None, max_minute=None):
+    """Kullanıcının belirlediği dakika aralığındaki benzer tamamlanmış maçları bul."""
     import math
 
     try:
@@ -480,8 +481,18 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         raise ValueError("Tolerans 0 ile 0.50 arasında olmalı")
 
     minute_key = str(minute_key or "").strip()
-    if _minute_number(minute_key) is None:
-        raise ValueError("Geçerli dakika gerekli")
+    target_minute = _minute_number(minute_key)
+    if target_minute is None:
+        raise ValueError("Geçerli karşılaştırma dakikası gerekli")
+    try:
+        min_minute = target_minute if min_minute is None else int(min_minute)
+        max_minute = target_minute if max_minute is None else int(max_minute)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Min DK ve Max DK tam sayı olmalı") from None
+    if not (1 <= min_minute <= 130 and 1 <= max_minute <= 130):
+        raise ValueError("Dakika aralığı 1 ile 130 arasında olmalı")
+    if min_minute > max_minute:
+        raise ValueError("Min DK, Max DK değerinden büyük olamaz")
 
     allowed_markets = {
         "MS1", "MSX", "MS2", "KGV", "KGY",
@@ -502,7 +513,8 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
     }
     if not target:
         return {
-            "minute": minute_key, "tolerance": tolerance, "target_markets": 0,
+            "minute": minute_key, "min_minute": min_minute, "max_minute": max_minute,
+            "tolerance": tolerance, "target_markets": 0,
             "selected_markets": selected_markets, "matches": [],
             "summary": {"count": 0, "exact_count": 0, "similar_count": 0},
             "message": "Seçilen marketlerde bu dakika için geçerli oran kaydı bulunamadı.",
@@ -517,14 +529,18 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         WHERE m.active = 0
           AND COALESCE(TRIM(m.status), '') IN ('', 'ended')
           AND m.match_key <> ?
-          AND ms.minute_key = ?
           AND TRIM(COALESCE(m.last_score, '')) <> ''
         """,
-        (str(match_key), minute_key),
+        (str(match_key),),
     ).fetchall()
 
-    candidates = []
+    # Aynı tarihsel maç aralıkta birden fazla dakika kaydıyla eşleşebilir.
+    # Her maç için en yakın dakika, ardından en küçük oran farkı seçilir.
+    best_by_match = {}
     for row in rows:
+        historical_minute = _minute_number(row["minute_key"])
+        if historical_minute is None or not min_minute <= historical_minute <= max_minute:
+            continue
         minute_score = _parse_score_pair(row["sk"])
         final_score = _parse_score_pair(row["last_score"])
         if minute_score is None or final_score is None:
@@ -556,20 +572,16 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         minute_total = sum(minute_score)
         final_total = sum(final_score)
         goal_after = final_total > minute_total
-        current_minute_number = _minute_number(minute_key)
         next_goal_minute = None
         later_rows = conn.execute(
-            """
-            SELECT minute_key, sk FROM minute_slots
-            WHERE match_id=?
-            """,
+            "SELECT minute_key, sk FROM minute_slots WHERE match_id=?",
             (row["id"],),
         ).fetchall()
         later_scores = []
         for later in later_rows:
             number = _minute_number(later["minute_key"])
             score = _parse_score_pair(later["sk"])
-            if number is not None and number > current_minute_number and score is not None:
+            if number is not None and number > historical_minute and score is not None:
                 later_scores.append((number, str(later["minute_key"]), sum(score)))
         for number, display, total_goals in sorted(later_scores):
             if total_goals > minute_total:
@@ -579,14 +591,17 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         next_goal_delta = None
         if next_goal_minute is not None:
             next_number = _minute_number(next_goal_minute)
-            next_goal_delta = next_number - current_minute_number
+            next_goal_delta = next_number - historical_minute
 
         home_goals, away_goals = final_score
         outcome = "1" if home_goals > away_goals else ("X" if home_goals == away_goals else "2")
-        candidates.append({
+        candidate = {
+            "match_id": row["id"],
             "date": row["date"] or "", "time": row["time"] or "",
             "league": row["league"] or "", "home": row["home"] or "",
             "away": row["away"] or "", "minute_score": row["sk"] or "",
+            "matched_minute": str(row["minute_key"]),
+            "minute_diff": abs(historical_minute - target_minute),
             "final_score": row["last_score"] or "", "outcome": outcome,
             "exact": exact, "matched_markets": len(diffs),
             "target_markets": len(target), "coverage_pct": round(coverage * 100, 1),
@@ -594,11 +609,20 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "goal_after_minute": goal_after,
             "next_goal_minute": next_goal_minute,
             "next_goal_delta": next_goal_delta,
-        })
+        }
+        current = best_by_match.get(row["id"])
+        rank = (candidate["minute_diff"], candidate["avg_diff"], candidate["max_diff"])
+        if current is None or rank < current["_rank"]:
+            candidate["_rank"] = rank
+            best_by_match[row["id"]] = candidate
 
+    candidates = list(best_by_match.values())
+    for item in candidates:
+        item.pop("match_id", None)
+        item.pop("_rank", None)
     candidates.sort(key=lambda item: (
-        not item["exact"], -item["coverage_pct"], item["avg_diff"],
-        item["date"], item["time"]
+        item["minute_diff"], not item["exact"], -item["coverage_pct"],
+        item["avg_diff"], item["date"], item["time"]
     ))
     candidates = candidates[:max(1, min(500, int(limit)))]
 
@@ -619,6 +643,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
     count = len(candidates)
     return {
         "minute": minute_key,
+        "min_minute": min_minute, "max_minute": max_minute,
         "tolerance": tolerance,
         "target_markets": len(target),
         "selected_markets": list(target.keys()),
@@ -633,7 +658,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "next_goal_known": next_goal_known,
             "next_goal_windows": next_goal_windows,
         },
-        "message": "" if candidates else "Bu dakika ve oran koşullarında tamamlanmış eşleşme bulunamadı.",
+        "message": "" if candidates else "Girilen dakika aralığı ve oran koşullarında tamamlanmış eşleşme bulunamadı.",
     }
 
 
