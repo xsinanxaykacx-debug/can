@@ -1001,7 +1001,13 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         not item["exact"], -item["coverage_pct"],
         item["avg_diff"], item["date"], item["time"]
     ))
-    candidates = candidates[:max(1, min(500, int(limit)))]
+    # limit=0, otomatik analizde bütün eşleşmeleri döndürür.
+    try:
+        result_limit = int(limit)
+    except (TypeError, ValueError, OverflowError):
+        result_limit = 100
+    if result_limit > 0:
+        candidates = candidates[:max(1, min(500, result_limit))]
 
     outcomes = {"1": 0, "X": 0, "2": 0}
     goal_after_count = 0
