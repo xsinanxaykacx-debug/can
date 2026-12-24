@@ -788,6 +788,22 @@ def test_csv_export_client_verifies_server_filter_flags():
 
 
 
+
+def test_bot_ex_auto_analysis_runs_all_markets_tolerances_and_minute_ranges():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "exor_dk_server.py").read_text(encoding="utf-8")
+    assert 'id="botExAutoRun"' in source
+    assert "function runBotExAutoAnalysis()" in source
+    assert "BOTEX_AUTO_MARKETS=['MS1','MSX','MS2','KGV','KGY','0,5A','0,5Ü','1,5A','1,5Ü','2,5A','2,5Ü','3,5A','3,5Ü']" in source
+    assert "BOTEX_AUTO_TOLERANCES=[0.01,0.03,0.05,0.10,0.20]" in source
+    assert "Math.max(1,targetMinute-5)" in source
+    assert "Math.min(130,targetMinute+5)" in source
+    assert "markets:BOTEX_AUTO_MARKETS.join('|')" in source
+    assert "for(const mode of ['exact','range'])" in source
+    assert "fetch('/api/similar-matches?'+params.toString())" in source
+
+
 def test_clear_endpoint_never_deletes_sqlite_archive():
     from pathlib import Path
 
