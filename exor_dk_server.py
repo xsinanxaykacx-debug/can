@@ -552,6 +552,8 @@ tbody tr.has-alarm .c0{
    <div class="similar-note">Yalnızca CANORAN SQLite arşivindeki aynı dakika ve benzer canlı oran kayıtları karşılaştırılır. Tamamlanma durumu doğrulanmış maçlar kullanılır.</div>
    <div class="similar-controls">
     <select id="similarMinute" aria-label="Karşılaştırma dakikası"></select>
+    <input id="similarMinMinute" type="number" min="1" max="130" step="1" placeholder="Min DK" aria-label="Arama minimum dakikası">
+    <input id="similarMaxMinute" type="number" min="1" max="130" step="1" placeholder="Max DK" aria-label="Arama maksimum dakikası">
     <select id="similarTolerance" aria-label="Oran toleransı">
      <option value="0.01">±0,01 tolerans</option>
      <option value="0.03">±0,03 tolerans</option>
@@ -567,7 +569,10 @@ tbody tr.has-alarm .c0{
      <label class="similar-market-option"><input type="checkbox" class="similarMarket" value="MS1"><span>MS1</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="MSX"><span>MSX</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="MS2"><span>MS2</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="KGV"><span>KGV</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="KGY"><span>KGY</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="0,5A"><span>0,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="0,5Ü"><span>0,5Ü</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="1,5A"><span>1,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="1,5Ü"><span>1,5Ü</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="2,5A"><span>2,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="2,5Ü"><span>2,5Ü</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="3,5A"><span>3,5A</span></label><label class="similar-market-option"><input type="checkbox" class="similarMarket" value="3,5Ü"><span>3,5Ü</span></label>
     </div>
    </div>
+   <div class="similar-note" style="margin-top:10px"><b>Tam dakika analizi</b></div>
    <div id="similarOutput" class="similar-note">Marketleri ve dakikayı seçip arama başlat.</div>
+   <div class="similar-note" style="margin-top:14px"><b>Elle girilen dakika aralığı analizi</b></div>
+   <div id="similarRangeOutput" class="similar-note">Min DK ve Max DK değerlerini elle girip arama başlat.</div>
   </div>
  </div>
 
@@ -1029,20 +1034,40 @@ function setDetailTab(tab){
 async function runSimilarMatches(){
  const key=DETAIL_KEY;
  const minute=document.querySelector('#similarMinute').value;
+ const minMinuteRaw=document.querySelector('#similarMinMinute').value.trim();
+ const maxMinuteRaw=document.querySelector('#similarMaxMinute').value.trim();
  const tolerance=document.querySelector('#similarTolerance').value;
  const output=document.querySelector('#similarOutput');
+ const rangeOutput=document.querySelector('#similarRangeOutput');
  const markets=Array.from(document.querySelectorAll('.similarMarket:checked')).map(el=>el.value);
  if(!key||!minute){output.textContent='Karşılaştırılabilir dakika kaydı bulunamadı.';return;}
  if(!markets.length){output.textContent='Karşılaştırma için en az bir market seç.';return;}
+ if(minMinuteRaw===''||maxMinuteRaw===''){
+  rangeOutput.textContent='Aralık analizi için Min DK ve Max DK alanlarını elle doldur.';
+  return;
+ }
+ const minMinute=Number(minMinuteRaw),maxMinute=Number(maxMinuteRaw);
+ if(!Number.isInteger(minMinute)||!Number.isInteger(maxMinute)||minMinute<1||maxMinute>130||minMinute>maxMinute){
+  rangeOutput.textContent='Geçersiz aralık. Min DK ve Max DK 1–130 arasında tam sayı olmalı; Min DK, Max DK değerini aşamaz.';
+  return;
+ }
  DETAIL_SIMILAR=null;DETAIL_SIMILAR_ERROR='';DETAIL_SIMILAR_LOADING=true;DETAIL_SIMILAR_KEY=key;
  renderSimilarPanel();
  try{
-  const params=new URLSearchParams({key:key,minute:minute,tolerance:tolerance,markets:markets.join('|')});
-  const response=await fetch('/api/similar-matches?'+params.toString());
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
+  const base={key:key,minute:minute,tolerance:tolerance,markets:markets.join('|')};
+  const exactParams=new URLSearchParams(base);
+  const rangeParams=new URLSearchParams({...base,min_dk:String(minMinute),max_dk:String(maxMinute)});
+  const [exactResponse,rangeResponse]=await Promise.all([
+   fetch('/api/similar-matches?'+exactParams.toString()),
+   fetch('/api/similar-matches?'+rangeParams.toString())
+  ]);
+  const [exactData,rangeData]=await Promise.all([
+   exactResponse.json().catch(()=>({})),rangeResponse.json().catch(()=>({}))
+  ]);
+  if(!exactResponse.ok)throw new Error(exactData.error||('Tam dakika HTTP '+exactResponse.status));
+  if(!rangeResponse.ok)throw new Error(rangeData.error||('Aralık analizi HTTP '+rangeResponse.status));
   if(DETAIL_KEY!==key)return;
-  DETAIL_SIMILAR=data;
+  DETAIL_SIMILAR={exact:exactData,range:rangeData};
  }catch(error){
   if(DETAIL_KEY!==key)return;
   DETAIL_SIMILAR_ERROR=String(error);
@@ -1052,36 +1077,53 @@ async function runSimilarMatches(){
 }
 function renderSimilarPanel(){
  const output=document.querySelector('#similarOutput');
- if(!output)return;
- if(DETAIL_SIMILAR_LOADING){output.textContent='CANORAN arşivindeki tamamlanmış maçlar karşılaştırılıyor...';return;}
- if(DETAIL_SIMILAR_ERROR){output.textContent='Analiz hatası: '+DETAIL_SIMILAR_ERROR;return;}
+ const rangeOutput=document.querySelector('#similarRangeOutput');
+ if(!output||!rangeOutput)return;
+ if(DETAIL_SIMILAR_LOADING){
+  output.textContent='Tam dakika analizi çalışıyor...';
+  rangeOutput.textContent='Girilen dakika aralığı CANORAN arşivinde taranıyor...';
+  return;
+ }
+ if(DETAIL_SIMILAR_ERROR){
+  output.textContent='Analiz hatası: '+DETAIL_SIMILAR_ERROR;
+  rangeOutput.textContent='Analiz tamamlanamadı.';
+  return;
+ }
  const data=DETAIL_SIMILAR_KEY===DETAIL_KEY?DETAIL_SIMILAR:null;
- if(!data){output.textContent='Marketleri ve dakikayı seçip arama başlat.';return;}
- const summary=data.summary||{}, outcomes=summary.outcomes||{}, matches=data.matches||[];
- const pct=summary.goal_after_pct??0;
- const cards=[
-  ['Eşleşme',summary.count||0],['Tam eşleşme',summary.exact_count||0],
-  ['Yakın eşleşme',summary.similar_count||0],
-  ['Sonraki dakikalarda gol',(summary.goal_after_count||0)+' ('+pct+'%)'],
-  ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0],
-  ['Sonraki 5 dk gol',((summary.next_goal_windows||{})[5]||0)+'/'+(summary.next_goal_known||0)],
-  ['Sonraki 10 dk gol',((summary.next_goal_windows||{})[10]||0)+'/'+(summary.next_goal_known||0)],
-  ['Sonraki 15 dk gol',((summary.next_goal_windows||{})[15]||0)+'/'+(summary.next_goal_known||0)]
- ];
- const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
- const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
-  '<td>'+esc(item.home)+' - '+esc(item.away)+'</td><td>'+esc(item.minute_score)+'</td>'+
-  '<td>'+esc(item.final_score)+'</td><td>'+esc(item.outcome)+'</td>'+
-  '<td>'+(item.exact?'<span class="exact">Tam</span>':'<span class="approx">Yakın</span>')+'</td>'+
-  '<td>'+esc(item.matched_markets)+'/'+esc(item.target_markets)+'</td>'+
-  '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td></tr>').join('');
- output.innerHTML='<div class="similar-note">DK'+esc(data.minute)+' · ±'+esc(data.tolerance)+' · '+
-  esc(data.target_markets)+' seçili market. Sonuçlar yalnızca seçtiğin marketler ve kaydedilmiş veriler üzerinden hesaplanır.</div>'+
-  '<div class="similar-summary">'+stats+'</div>'+
-  (data.message?'<div class="similar-note">'+esc(data.message)+'</div>':'')+
-  '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th><th>Seçilen DK skoru</th>'+
-  '<th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>İlk sonraki gol</th></tr></thead>'+
-  '<tbody>'+(rows||'<tr><td colspan="8">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
+ if(!data){output.textContent='Marketleri ve dakikayı seçip arama başlat.';rangeOutput.textContent='Min DK ve Max DK değerlerini elle girip arama başlat.';return;}
+ const renderResult=(container,result,isRange)=>{
+  const summary=result.summary||{}, outcomes=summary.outcomes||{}, matches=result.matches||[];
+  const pct=summary.goal_after_pct??0;
+  const cards=[
+   ['Eşleşme',summary.count||0],['Tam eşleşme',summary.exact_count||0],
+   ['Yakın eşleşme',summary.similar_count||0],
+   ['Sonraki dakikalarda gol',(summary.goal_after_count||0)+' ('+pct+'%)'],
+   ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0],
+   ['Sonraki 5 dk gol',((summary.next_goal_windows||{})[5]||0)+'/'+(summary.next_goal_known||0)],
+   ['Sonraki 10 dk gol',((summary.next_goal_windows||{})[10]||0)+'/'+(summary.next_goal_known||0)],
+   ['Sonraki 15 dk gol',((summary.next_goal_windows||{})[15]||0)+'/'+(summary.next_goal_known||0)]
+  ];
+  const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
+  const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
+   '<td>'+esc(item.home)+' - '+esc(item.away)+'</td>'+
+   (isRange?'<td>DK'+esc(item.matched_minute)+' ('+(item.minute_diff===0?'aynı dakika':esc(item.minute_diff)+' dk fark')+')</td>':'')+
+   '<td>'+esc(item.minute_score)+'</td><td>'+esc(item.final_score)+'</td><td>'+esc(item.outcome)+'</td>'+
+   '<td>'+(item.exact?'<span class="exact">Tam</span>':'<span class="approx">Yakın</span>')+'</td>'+
+   '<td>'+esc(item.matched_markets)+'/'+esc(item.target_markets)+'</td>'+
+   '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td></tr>').join('');
+  const minuteInfo=isRange
+   ?'Girilen aralık: DK'+esc(result.min_minute)+'–DK'+esc(result.max_minute)
+   :'Tam dakika: DK'+esc(result.minute);
+  container.innerHTML='<div class="similar-note">'+minuteInfo+' · Oran toleransı ±'+esc(result.tolerance)+' · '+
+   esc(result.target_markets)+' seçili market. Yalnızca CANORAN SQLite arşivi kullanılır.</div>'+
+   '<div class="similar-summary">'+stats+'</div>'+
+   (result.message?'<div class="similar-note">'+esc(result.message)+'</div>':'')+
+   '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th>'+
+   (isRange?'<th>Eşleşen DK</th>':'')+'<th>DK skoru</th><th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>İlk sonraki gol</th></tr></thead>'+
+   '<tbody>'+(rows||'<tr><td colspan="'+(isRange?9:8)+'">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
+ };
+ renderResult(output,data.exact,false);
+ renderResult(rangeOutput,data.range,true);
 }
 
 function _minuteOrder(k){
@@ -4130,6 +4172,14 @@ class Handler(BaseHTTPRequestHandler):
                 item.strip() for item in (query.get("markets") or [""])[0].split("|")
                 if item.strip()
             ]
+            min_minute_raw = (query.get("min_dk") or [""])[0].strip()
+            max_minute_raw = (query.get("max_dk") or [""])[0].strip()
+            if bool(min_minute_raw) != bool(max_minute_raw):
+                self._send(
+                    400, "application/json; charset=utf-8",
+                    json.dumps({"error": "Min DK ve Max DK birlikte girilmeli."}, ensure_ascii=False).encode("utf-8")
+                )
+                return
             if not match_key or len(match_key) > 512 or not minute_key:
                 self._send(
                     400,
@@ -4164,6 +4214,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = dbmod.find_similar_live_matches(
                     conn, match_key, minute_key, target_slot["odds"],
                     tolerance=tolerance_raw, limit=100, market_keys=market_keys,
+                    min_minute=min_minute_raw or None,
+                    max_minute=max_minute_raw or None,
                 )
                 result["target_score"] = target_slot["sk"]
                 result["target_markets_detail"] = target_slot["odds"]
