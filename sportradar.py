@@ -1,0 +1,333 @@
+"""Sportradar live match ingestion primitives.
+
+This module deliberately does not fetch signed Sportradar URLs. It normalizes
+provider payloads and persists only observed data; transport/token renewal is
+a separate, explicitly testable stage.
+"""
+import hashlib
+import json
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sportradar_matches (
+    match_id TEXT PRIMARY KEY,
+    home_team_id TEXT,
+    away_team_id TEXT,
+    home_team TEXT,
+    away_team TEXT,
+    country TEXT,
+    tournament TEXT,
+    season TEXT,
+    match_status TEXT,
+    period TEXT,
+    home_score INTEGER,
+    away_score INTEGER,
+    played_seconds INTEGER,
+    coverage_json TEXT NOT NULL DEFAULT '{}',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    captured_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sportradar_stats_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    match_id TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    match_minute INTEGER,
+    period TEXT,
+    payload_hash TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    UNIQUE(match_id, payload_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_sr_stats_match_time
+    ON sportradar_stats_snapshots(match_id, captured_at);
+CREATE TABLE IF NOT EXISTS sportradar_stats_state (
+    match_id TEXT PRIMARY KEY,
+    payload_hash TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sportradar_events (
+    match_id TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    event_type TEXT,
+    event_name TEXT,
+    event_time INTEGER,
+    event_seconds INTEGER,
+    team TEXT,
+    disabled INTEGER NOT NULL DEFAULT 0,
+    injury_time INTEGER,
+    updated_uts TEXT,
+    payload_json TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    PRIMARY KEY(match_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sr_events_match_time
+    ON sportradar_events(match_id, event_seconds, event_time);
+"""
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _root(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Sportradar payload bir JSON nesnesi olmalı")
+    data = payload.get("data")
+    return data if isinstance(data, dict) else payload
+
+
+def _text(value):
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value or None
+
+
+def _int_or_none(value):
+    try:
+        if value is None or value == "":
+            return None
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _team(match, side):
+    direct = _dict(match.get(side))
+    teams = _dict(match.get("teams"))
+    nested = _dict(teams.get(side))
+    candidate = direct or nested
+    if not candidate:
+        return None, None
+    team_id = candidate.get("_id", candidate.get("id"))
+    name = candidate.get("name", candidate.get("shortname"))
+    return _text(team_id), _text(name)
+
+
+def normalize_match_info(payload):
+    """Normalize match_info without guessing missing values."""
+    root = _root(payload)
+    match = _dict(root.get("match"))
+    if not match and root.get("_doc") == "match_info":
+        match = _dict(root.get("match"))
+    match_id = _text(match.get("_id", match.get("id", root.get("_id"))))
+    if not match_id:
+        raise ValueError("match_info içinde maç kimliği (_id) bulunamadı")
+
+    home_id, home = _team(match, "home")
+    away_id, away = _team(match, "away")
+    result = _dict(match.get("result"))
+    status = _dict(match.get("status"))
+    timeinfo = _dict(match.get("timeinfo"))
+    country = _dict(root.get("country"))
+    tournament = _dict(root.get("tournament"))
+    season = _dict(root.get("season"))
+    coverage = _dict(root.get("coverage"))
+    if not coverage:
+        coverage = _dict(match.get("coverage"))
+
+    return {
+        "match_id": match_id,
+        "home_team_id": home_id,
+        "away_team_id": away_id,
+        "home_team": home,
+        "away_team": away,
+        "country": _text(country.get("name")),
+        "tournament": _text(tournament.get("name")),
+        "season": _text(season.get("name")),
+        "match_status": _text(match.get("matchstatus", status.get("name"))),
+        "period": _text(match.get("p", status.get("period"))),
+        "home_score": _int_or_none(result.get("home")),
+        "away_score": _int_or_none(result.get("away")),
+        "played_seconds": _int_or_none(timeinfo.get("played")),
+        "coverage": coverage,
+        "metadata": {
+            "match": match,
+            "country": country,
+            "tournament": tournament,
+            "season": season,
+        },
+    }
+
+
+def _canonical_json(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def normalize_stats(payload):
+    """Keep the provider's original stat schema; do not reinterpret period strings."""
+    root = _root(payload)
+    values = root.get("values")
+    index = root.get("index")
+    types = root.get("types")
+    if not isinstance(values, (dict, list)) or not isinstance(index, (dict, list)):
+        raise ValueError("match_detailsextended içinde index/values alanları bulunamadı")
+    return {
+        "index": index,
+        "types": types if isinstance(types, dict) else {},
+        "values": values,
+    }
+
+
+def normalize_timeline(payload):
+    """Return match id and validated event dictionaries; preserve unknown fields."""
+    root = _root(payload)
+    match = _dict(root.get("match"))
+    match_id = _text(match.get("_id", match.get("id", root.get("_id"))))
+    events = root.get("events")
+    if not isinstance(events, list):
+        raise ValueError("match_timelinedelta içinde events dizisi bulunamadı")
+    if not match_id:
+        raise ValueError("match_timelinedelta içinde maç kimliği bulunamadı")
+    normalized = []
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        event_id = _text(event.get("_id", event.get("id")))
+        if not event_id:
+            continue
+        normalized.append({
+            "event_id": event_id,
+            "event_type": _text(event.get("type", event.get("_typeid"))),
+            "event_name": _text(event.get("name")),
+            "event_time": _int_or_none(event.get("time")),
+            "event_seconds": _int_or_none(event.get("seconds")),
+            "team": _text(event.get("team")),
+            "disabled": bool(event.get("disabled", False)),
+            "injury_time": _int_or_none(event.get("injurytime")),
+            "updated_uts": _text(event.get("updated_uts")),
+            "payload": event,
+        })
+    return {"match_id": match_id, "events": normalized}
+
+
+def init_schema(conn):
+    """Install Sportradar tables on the caller's existing SQLite connection."""
+    conn.executescript(SCHEMA)
+
+
+def store_match_info(conn, payload, captured_at):
+    item = normalize_match_info(payload)
+    conn.execute(
+        """
+        INSERT INTO sportradar_matches(
+            match_id, home_team_id, away_team_id, home_team, away_team,
+            country, tournament, season, match_status, period,
+            home_score, away_score, played_seconds, coverage_json,
+            metadata_json, captured_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(match_id) DO UPDATE SET
+            home_team_id=excluded.home_team_id,
+            away_team_id=excluded.away_team_id,
+            home_team=excluded.home_team,
+            away_team=excluded.away_team,
+            country=excluded.country,
+            tournament=excluded.tournament,
+            season=excluded.season,
+            match_status=excluded.match_status,
+            period=excluded.period,
+            home_score=excluded.home_score,
+            away_score=excluded.away_score,
+            played_seconds=excluded.played_seconds,
+            coverage_json=excluded.coverage_json,
+            metadata_json=excluded.metadata_json,
+            captured_at=excluded.captured_at
+        """,
+        (
+            item["match_id"], item["home_team_id"], item["away_team_id"],
+            item["home_team"], item["away_team"], item["country"],
+            item["tournament"], item["season"], item["match_status"],
+            item["period"], item["home_score"], item["away_score"],
+            item["played_seconds"], _canonical_json(item["coverage"]),
+            _canonical_json(item["metadata"]), captured_at,
+        ),
+    )
+    return item
+
+
+def store_stats(conn, match_id, payload, captured_at, match_minute=None, period=None):
+    """Store a stats snapshot only when its observed payload changes."""
+    normalized = normalize_stats(payload)
+    serialized = _canonical_json(normalized)
+    digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    current = conn.execute(
+        "SELECT payload_hash FROM sportradar_stats_state WHERE match_id=?",
+        (str(match_id),),
+    ).fetchone()
+    if current and current["payload_hash"] == digest:
+        return False
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO sportradar_stats_snapshots(
+            match_id, captured_at, match_minute, period, payload_hash, payload_json
+        ) VALUES(?,?,?,?,?,?)
+        """,
+        (str(match_id), captured_at, _int_or_none(match_minute),
+         _text(period), digest, serialized),
+    )
+    conn.execute(
+        """
+        INSERT INTO sportradar_stats_state(match_id, payload_hash, updated_at)
+        VALUES(?,?,?)
+        ON CONFLICT(match_id) DO UPDATE SET
+            payload_hash=excluded.payload_hash, updated_at=excluded.updated_at
+        """,
+        (str(match_id), digest, captured_at),
+    )
+    return True
+
+
+def store_timeline(conn, payload, captured_at):
+    """Upsert timeline events by provider event id, including disabled updates."""
+    normalized = normalize_timeline(payload)
+    changed = 0
+    for event in normalized["events"]:
+        cur = conn.execute(
+            """
+            INSERT INTO sportradar_events(
+                match_id, event_id, event_type, event_name, event_time,
+                event_seconds, team, disabled, injury_time, updated_uts,
+                payload_json, first_seen_at, last_seen_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(match_id, event_id) DO UPDATE SET
+                event_type=excluded.event_type,
+                event_name=excluded.event_name,
+                event_time=excluded.event_time,
+                event_seconds=excluded.event_seconds,
+                team=excluded.team,
+                disabled=excluded.disabled,
+                injury_time=excluded.injury_time,
+                updated_uts=excluded.updated_uts,
+                payload_json=excluded.payload_json,
+                last_seen_at=excluded.last_seen_at
+            WHERE sportradar_events.payload_json <> excluded.payload_json
+            """,
+            (
+                normalized["match_id"], event["event_id"], event["event_type"],
+                event["event_name"], event["event_time"], event["event_seconds"],
+                event["team"], 1 if event["disabled"] else 0, event["injury_time"],
+                event["updated_uts"], _canonical_json(event["payload"]),
+                captured_at, captured_at,
+            ),
+        )
+        changed += max(cur.rowcount, 0)
+    return changed
+
+
+def persist_bundle(conn, match_info, stats, timeline, captured_at):
+    """Persist related Sportradar feeds; reject cross-match payload combinations."""
+    info = normalize_match_info(match_info)
+    events = normalize_timeline(timeline)
+    if info["match_id"] != events["match_id"]:
+        raise ValueError("match_info ve timeline maç kimlikleri farklı")
+    store_match_info(conn, match_info, captured_at)
+    stats_saved = store_stats(
+        conn, info["match_id"], stats, captured_at,
+        match_minute=None, period=info["period"],
+    )
+    events_changed = store_timeline(conn, timeline, captured_at)
+    return {
+        "match_id": info["match_id"],
+        "stats_saved": stats_saved,
+        "events_changed": events_changed,
+    }
