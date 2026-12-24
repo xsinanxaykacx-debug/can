@@ -85,6 +85,57 @@ def test_market_export_value_joins_ws_history_and_falls_back_to_latest():
     assert srv._market_export_value({"MSX": "3,30"}, "MSX") == "3,30"
 
 
+def test_export_csv_includes_minute_internal_odds_sequence():
+    row = {
+        "date": "2026-12-24", "time": "13:00", "league": "Test",
+        "home": "A", "away": "B", "last_score": "0-0", "minute": "65",
+        "dk": {
+            "65": {
+                "SK": "0-0", "MS1": "1,45",
+                "_odds_history": {
+                    "MS1": [
+                        {"value": "1,42", "at": "t1"},
+                        {"value": "1,38", "at": "t2"},
+                        {"value": "1,45", "at": "t3"},
+                    ]
+                },
+            }
+        },
+    }
+    exported = srv.export_matrix_csv([row]).decode("utf-8")
+    assert '"1,42 - 1,38 - 1,45"' in exported
+
+
+def test_export_xlsx_writes_minute_internal_odds_sequence_as_text():
+    if not srv.HAS_XLSX:
+        pytest.skip("openpyxl kurulu değil")
+    row = {
+        "date": "2026-12-24", "time": "13:00", "league": "Test",
+        "home": "A", "away": "B", "last_score": "0-0", "minute": "65",
+        "dk": {
+            "65": {
+                "SK": "0-0", "MS1": "1,45",
+                "_odds_history": {
+                    "MS1": [
+                        {"value": "1,42", "at": "t1"},
+                        {"value": "1,38", "at": "t2"},
+                        {"value": "1,45", "at": "t3"},
+                    ]
+                },
+            }
+        },
+    }
+    wb = srv.openpyxl.Workbook()
+    ws = wb.active
+    srv._write_matrix_sheet(ws, [row])
+    market_columns = [column for column in srv.DK_COLS if column != "MIN"]
+    minute_index = srv.FIXED_MINUTE_KEYS.index("65")
+    ms1_column = 8 + minute_index * len(market_columns) + market_columns.index("MS1")
+    assert ws.cell(3, ms1_column).value == "1,42 - 1,38 - 1,45"
+    assert isinstance(ws.cell(3, ms1_column).value, str)
+    wb.close()
+
+
 # =========================================================
 # _normalize_minute
 # =========================================================
