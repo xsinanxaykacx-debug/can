@@ -1174,17 +1174,17 @@ function renderDetail(){
    const value=s.odds&&s.odds[market]||'';
    return `<tr><td>${esc(s.captured_at||'')}</td><td>${esc(s.minute_key||'')}</td><td>${esc(s.score||'')}</td><td>${esc(value)}</td></tr>`;
   }).join('');
- document.querySelector('#detailTable').innerHTML=\`
+ document.querySelector('#detailTable').innerHTML=`
   <table>
-   <thead><tr><th>DK</th><th>SK</th><th>\${esc(market)}</th><th>Saat</th></tr></thead>
-   <tbody>\${tableRows||'<tr><td colspan="4" style="color:#8fa0bc">Veri yok</td></tr>'}</tbody>
+   <thead><tr><th>DK</th><th>SK</th><th>${esc(market)}</th><th>Saat</th></tr></thead>
+   <tbody>${tableRows||'<tr><td colspan="4" style="color:#8fa0bc">Veri yok</td></tr>'}</tbody>
   </table>
-  <div style="margin:12px 0 6px;color:#8fa0bc;font-size:11px">\${esc(archiveStatus)}</div>
+  <div style="margin:12px 0 6px;color:#8fa0bc;font-size:11px">${esc(archiveStatus)}</div>
   <div style="font-size:12px;font-weight:600;margin:8px 0">SQLite oran snapshot geçmişi (son 50)</div>
   <table>
-   <thead><tr><th>Kaydedilme</th><th>DK</th><th>Skor</th><th>\${esc(market)}</th></tr></thead>
-   <tbody>\${snapshotRows||'<tr><td colspan="4" style="color:#8fa0bc">Snapshot kaydı yok</td></tr>'}</tbody>
-  </table>\`;
+   <thead><tr><th>Kaydedilme</th><th>DK</th><th>Skor</th><th>${esc(market)}</th></tr></thead>
+   <tbody>${snapshotRows||'<tr><td colspan="4" style="color:#8fa0bc">Snapshot kaydı yok</td></tr>'}</tbody>
+  </table>`;
 
  const minuteSelect=document.querySelector('#similarMinute');
  const currentMinute=minuteSelect.value;
