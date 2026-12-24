@@ -428,6 +428,18 @@ tbody tr.has-alarm .c0{
 .similar-controls button{grid-column:1/-1;justify-content:center}
 .similar-note{font-size:10.5px;color:var(--mut);line-height:1.5;margin:6px 0}
 .similar-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.similar-probability-wrap{margin:10px 0}
+.similar-probability-heading{font-size:11px;font-weight:700;margin:0 0 6px;color:#dbe7fa}
+.similar-probabilities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.similar-prob-card{background:#0b1019;border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+.similar-prob-card-title{font-size:11px;font-weight:700;margin-bottom:7px;color:#dbe7fa}
+.similar-prob-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.similar-prob-option{display:flex;align-items:center;justify-content:space-between;gap:5px;background:#121a27;border-radius:6px;padding:6px}
+.similar-prob-option span{font-size:10px;color:var(--mut)}
+.similar-prob-option b{font-size:14px;font-variant-numeric:tabular-nums}
+.similar-prob-option small{font-size:9px;color:var(--mut);white-space:nowrap}
+@media(min-width:900px){.similar-probabilities{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 .similar-stat{background:#0b1019;border:1px solid var(--line);border-radius:7px;padding:7px}
 .similar-stat b{display:block;font-size:15px}
 .similar-stat span{font-size:10px;color:var(--mut)}
@@ -1104,6 +1116,19 @@ function renderSimilarPanel(){
    ['Sonraki 15 dk gol',((summary.next_goal_windows||{})[15]||0)+'/'+(summary.next_goal_known||0)]
   ];
   const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
+  const probabilities=summary.historical_probabilities||{};
+  const probabilityCards=(probabilities.markets||[]).map(market=>
+   '<div class="similar-prob-card"><div class="similar-prob-card-title">'+esc(market.label)+'</div>'+
+   '<div class="similar-prob-options">'+(market.options||[]).map(option=>
+    '<div class="similar-prob-option"><span>'+esc(option.label)+'</span>'+
+    '<b>'+(option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+'</b>'+
+    '<small>'+esc(option.count)+'/'+esc(probabilities.sample_count||0)+'</small></div>'
+   ).join('')+'</div></div>'
+  ).join('');
+  const probabilityBlock='<div class="similar-probability-wrap">'+
+   '<div class="similar-probability-heading">Tarihsel sonuç yüzdeleri · '+esc(probabilities.sample_count||0)+' filtrelenmiş maç</div>'+
+   '<div class="similar-probabilities">'+probabilityCards+'</div>'+
+   '<div class="similar-note">Yüzdeler yalnızca filtrelenen maçların doğrulanmış final skorlarından hesaplanır.</div></div>';
   const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
    '<td>'+esc(item.home)+' - '+esc(item.away)+'</td>'+
    (isRange?'<td>DK'+esc(item.matched_minute)+' ('+(item.minute_diff===0?'aynı dakika':esc(item.minute_diff)+' dk fark')+')</td>':'')+
@@ -1116,6 +1141,7 @@ function renderSimilarPanel(){
    :'Tam dakika: DK'+esc(result.minute);
   container.innerHTML='<div class="similar-note">'+minuteInfo+' · Oran toleransı ±'+esc(result.tolerance)+' · '+
    esc(result.target_markets)+' seçili market. Yalnızca CANORAN SQLite arşivi kullanılır.</div>'+
+   probabilityBlock+
    '<div class="similar-summary">'+stats+'</div>'+
    (result.message?'<div class="similar-note">'+esc(result.message)+'</div>':'')+
    '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th>'+
