@@ -98,12 +98,18 @@ def _candidate(iddaa, sr):
 
     iddaa_start = _iddaa_kickoff(iddaa)
     sr_start = _kickoff(sr["metadata_json"])
-    if not iddaa_start or not sr_start:
-        return None
-    kickoff_delta = abs((iddaa_start - sr_start).total_seconds()) / 60
-    if kickoff_delta > 30:
-        return None
-    kickoff_points = 20 if kickoff_delta <= 5 else 15 if kickoff_delta <= 15 else 8
+    kickoff_known = bool(iddaa_start and sr_start)
+    if kickoff_known:
+        kickoff_delta = abs((iddaa_start - sr_start).total_seconds()) / 60
+        if kickoff_delta > 30:
+            return None
+        kickoff_points = 20 if kickoff_delta <= 5 else 15 if kickoff_delta <= 15 else 8
+    else:
+        # Some captured match_info responses omit the top-level _dt object.
+        # Do not discard an otherwise strongly corroborated live pair solely
+        # because kickoff metadata is absent. The stricter fallback gate below
+        # requires exact teams, competition/country evidence, matching score,
+        # and a close live-minute reading.
 
     league_iddaa = _norm(iddaa["league"])
     league_sr = _norm(sr["tournament"])
@@ -138,30 +144,39 @@ def _candidate(iddaa, sr):
         if sr["home_score"] is not None and sr["away_score"] is not None
         else None
     )
-    if iddaa_score and sr_score and iddaa_score != sr_score:
-        return None
-    score_points = 5 if iddaa_score and sr_score and iddaa_score == sr_score else 0
+    score_match = bool(iddaa_score and sr_score and iddaa_score == sr_score)
+    score_conflict = bool(iddaa_score and sr_score and iddaa_score != sr_score)
+    score_points = 5 if score_match else (-10 if score_conflict else 0)
 
-    total = 25 + 25 + kickoff_points + league_points + minute_points + score_points
+    total = 25 + 25 + (kickoff_points if kickoff_known else 0) + league_points + minute_points + score_points
+    if not kickoff_known:
+        # Missing kickoff is accepted only with independent, mutually
+        # corroborating live evidence. Never infer a link from team names alone.
+        if not (league_points > 0 and score_match and minute_delta is not None and minute_delta <= 5):
+            return None
     return {
         "score": total,
         "evidence": {
             "home_team": 25,
             "away_team": 25,
-            "kickoff_minutes_apart": round(kickoff_delta, 2),
-            "kickoff_points": kickoff_points,
+            "kickoff_known": kickoff_known,
+            "kickoff_minutes_apart": round(kickoff_delta, 2) if kickoff_known else None,
+            "kickoff_points": kickoff_points if kickoff_known else 0,
             "competition_evidence": league_reason,
             "competition_points": league_points,
             "minute_delta": minute_delta,
             "minute_points": minute_points,
-            "score_match": bool(iddaa_score and sr_score and iddaa_score == sr_score),
+            "score_match": score_match,
+            "score_conflict": score_conflict,
             "score_points": score_points,
         },
     }
 
 
-def run_auto_matching(conn, captured_at, threshold=90, event_id=None):
+def run_auto_matching(conn, captured_at=None, threshold=90, event_id=None):
     """Persist only unique, reciprocal, high-confidence live match pairs."""
+    if captured_at is None:
+        captured_at = datetime.now().astimezone().isoformat(timespec="seconds")
     tables = {
         row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
