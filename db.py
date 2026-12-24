@@ -110,6 +110,30 @@ def connect(db_path):
     if "sportradar_match_id" not in columns:
         conn.execute("ALTER TABLE matches ADD COLUMN sportradar_match_id TEXT")
 
+    # Eski çift-kaynak mimarisindeki güvenilir linkleri bir defa canonical
+    # matches satırına taşı. Eski tabloları/satırları silme; yeni akış bunları
+    # artık üretmez veya kullanmaz.
+    legacy_tables = {
+        row["name"] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    if "sportradar_match_links" in legacy_tables:
+        conn.execute("""
+            UPDATE matches
+            SET sportradar_match_id = (
+                SELECT l.sportradar_match_id
+                FROM sportradar_match_links AS l
+                WHERE l.iddaa_event_id = matches.event_id
+                LIMIT 1
+            )
+            WHERE (sportradar_match_id IS NULL OR TRIM(sportradar_match_id) = '')
+              AND EXISTS (
+                SELECT 1 FROM sportradar_match_links AS l
+                WHERE l.iddaa_event_id = matches.event_id
+              )
+        """)
+
     # Sayısal dakika alanı eski arşivi silmeden eklenir. Bir defalık migration
     # meta bayrağıyla korunur; her açılışta milyonlarca slot yeniden taranmaz.
     slot_columns = {
