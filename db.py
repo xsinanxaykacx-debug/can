@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS matches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     match_key TEXT UNIQUE NOT NULL,
     event_id TEXT,
+    sportradar_match_id TEXT,
     date TEXT,
     time TEXT,
     league TEXT,
@@ -106,6 +107,8 @@ def connect(db_path):
     }
     if "status" not in columns:
         conn.execute("ALTER TABLE matches ADD COLUMN status TEXT DEFAULT ''")
+    if "sportradar_match_id" not in columns:
+        conn.execute("ALTER TABLE matches ADD COLUMN sportradar_match_id TEXT")
 
     # Sayısal dakika alanı eski arşivi silmeden eklenir. Bir defalık migration
     # meta bayrağıyla korunur; her açılışta milyonlarca slot yeniden taranmaz.
@@ -174,6 +177,24 @@ def connect(db_path):
             "WHERE event_id IS NOT NULL AND TRIM(event_id) <> ''"
         )
 
+    duplicate_sr_ids = conn.execute(
+        """
+        SELECT sportradar_match_id, COUNT(*) AS n
+        FROM matches
+        WHERE sportradar_match_id IS NOT NULL AND TRIM(sportradar_match_id) <> ''
+        GROUP BY sportradar_match_id HAVING COUNT(*) > 1
+        LIMIT 5
+        """
+    ).fetchall()
+    if not duplicate_sr_ids:
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_matches_sportradar_id_unique "
+            "ON matches(sportradar_match_id) "
+            "WHERE sportradar_match_id IS NOT NULL AND TRIM(sportradar_match_id) <> ''"
+        )
+    else:
+        print("[DB UYARI] Eski veride mükerrer Sportradar ID var; otomatik silinmedi.")
+
     _LOCAL.conn = conn
     _LOCAL.path = db_path
     return conn
@@ -229,25 +250,6 @@ def set_meta(conn, key, value):
 # MATCH
 # =========================================================
 
-def _auto_match_sportradar_event(conn, row, now_iso):
-    event_id = str(row.get("event_id") or "").strip()
-    if not event_id:
-        return
-    try:
-        import sportradar_matching
-        result = sportradar_matching.run_auto_matching(
-            conn, now_iso, event_id=event_id
-        )
-        if result["created"]:
-            print(
-                f"[SPORTRADAR EŞLEŞTİRME] event_id={event_id} "
-                f"otomatik_eşleşme={result['created']}"
-            )
-    except Exception as exc:
-        # Matching is supplementary; a matcher failure must not interrupt odds capture.
-        print(f"[SPORTRADAR EŞLEŞTİRME HATA] event_id={event_id}: {exc}")
-
-
 def upsert_match(conn, row, now_iso):
     """Matris satırını matches tablosuna yaz/güncelle, match_id döndür."""
     match_key = (
@@ -256,6 +258,7 @@ def upsert_match(conn, row, now_iso):
     )
 
     event_id = str(row.get("event_id") or "").strip()
+    sportradar_match_id = str(row.get("sportradar_match_id") or "").strip()
     existing = None
 
     # Önce sağlayıcının değişmeyen event_id kimliğiyle bul. match_key tarih,
@@ -265,6 +268,13 @@ def upsert_match(conn, row, now_iso):
             "SELECT id, first_seen, match_key FROM matches "
             "WHERE event_id=? ORDER BY id LIMIT 1",
             (event_id,),
+        ).fetchone()
+
+    if existing is None and sportradar_match_id:
+        existing = conn.execute(
+            "SELECT id, first_seen, match_key FROM matches "
+            "WHERE sportradar_match_id=? ORDER BY id LIMIT 1",
+            (sportradar_match_id,),
         ).fetchone()
 
     if existing is None:
@@ -284,7 +294,7 @@ def upsert_match(conn, row, now_iso):
         conn.execute(
             """
             UPDATE matches SET
-                match_key=?, event_id=?, date=?, time=?, league=?,
+                match_key=?, event_id=?, sportradar_match_id=?, date=?, time=?, league=?,
                 home=?, away=?, last_score=?, minute=?, status=?,
                 active=?, last_seen=?
             WHERE id=?
@@ -292,6 +302,7 @@ def upsert_match(conn, row, now_iso):
             (
                 saved_match_key,
                 event_id or row.get("event_id", ""),
+                sportradar_match_id or row.get("sportradar_match_id", ""),
                 row.get("date", ""),
                 row.get("time", ""),
                 row.get("league", ""),
@@ -305,20 +316,20 @@ def upsert_match(conn, row, now_iso):
                 existing["id"],
             ),
         )
-        _auto_match_sportradar_event(conn, row, now_iso)
         return existing["id"]
 
     cur = conn.execute(
         """
         INSERT INTO matches(
-            match_key, event_id, date, time, league,
+            match_key, event_id, sportradar_match_id, date, time, league,
             home, away, last_score, minute, status, active,
             first_seen, last_seen
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             match_key,
             row.get("event_id", ""),
+            row.get("sportradar_match_id", ""),
             row.get("date", ""),
             row.get("time", ""),
             row.get("league", ""),
@@ -332,7 +343,6 @@ def upsert_match(conn, row, now_iso):
             now_iso,
         ),
     )
-    _auto_match_sportradar_event(conn, row, now_iso)
     return cur.lastrowid
 
 
