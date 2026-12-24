@@ -20,15 +20,16 @@ def conn(tmp_path):
     connection.execute("""
         CREATE TABLE matches(
             id INTEGER PRIMARY KEY, match_key TEXT UNIQUE, event_id TEXT,
-            sportradar_match_id TEXT, date TEXT, time TEXT, league TEXT,
-            home TEXT, away TEXT, last_score TEXT, minute TEXT, status TEXT,
-            active INTEGER, first_seen TEXT, last_seen TEXT
+            sportradar_match_id TEXT, sportradar_metadata_json TEXT DEFAULT '{}',
+            date TEXT, time TEXT, league TEXT, home TEXT, away TEXT,
+            last_score TEXT, minute TEXT, status TEXT, active INTEGER,
+            first_seen TEXT, last_seen TEXT
         )
     """)
     connection.execute("""
         INSERT INTO matches VALUES(
             1, '2026-12-24|18:30|Karbalaa|Diyala FC', '3478537',
-            '77872558', '2026-12-24', '18:30', 'IQ · Irak Ligi',
+            '77872558', '{}', '2026-12-24', '18:30', 'IQ · Irak Ligi',
             'Karbalaa', 'Diyala FC', '0-1', '71', 'live', 1, 't0', 't0'
         )
     """)
