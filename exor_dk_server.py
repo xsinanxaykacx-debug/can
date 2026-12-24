@@ -433,11 +433,15 @@ tbody tr.has-alarm .c0{
 .similar-probabilities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .similar-prob-card{background:#0b1019;border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
 .similar-prob-card-title{font-size:11px;font-weight:700;margin-bottom:7px;color:#dbe7fa}
-.similar-prob-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.similar-prob-option{display:flex;align-items:center;justify-content:space-between;gap:5px;background:#121a27;border-radius:6px;padding:6px}
-.similar-prob-option span{font-size:10px;color:var(--mut)}
-.similar-prob-option b{font-size:14px;font-variant-numeric:tabular-nums}
-.similar-prob-option small{font-size:9px;color:var(--mut);white-space:nowrap}
+.similar-prob-options{display:grid;grid-template-columns:1fr;gap:7px}
+.similar-prob-option{display:grid;grid-template-columns:34px minmax(0,1fr) auto;grid-template-rows:auto 5px;align-items:center;column-gap:8px;row-gap:5px;background:#121a27;border-radius:6px;padding:7px}
+.similar-prob-option-label{font-size:10px;font-weight:700;color:#dbe7fa}
+.similar-prob-option b{font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.similar-prob-option small{font-size:9px;color:var(--mut);white-space:nowrap;text-align:right}
+.similar-prob-track{grid-column:1/-1;height:5px;border-radius:99px;background:#273244;overflow:hidden}
+.similar-prob-fill{display:block;height:100%;width:0;border-radius:99px;transition:width .25s ease;background:#38bdf8}
+.similar-prob-option:nth-child(2) .similar-prob-fill{background:#a78bfa}
+.similar-prob-option:nth-child(3) .similar-prob-fill{background:#f59e0b}
 @media(min-width:900px){.similar-probabilities{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .similar-stat{background:#0b1019;border:1px solid var(--line);border-radius:7px;padding:7px}
@@ -1119,11 +1123,14 @@ function renderSimilarPanel(){
   const probabilities=summary.historical_probabilities||{};
   const probabilityCards=(probabilities.markets||[]).map(market=>
    '<div class="similar-prob-card"><div class="similar-prob-card-title">'+esc(market.label)+'</div>'+
-   '<div class="similar-prob-options">'+(market.options||[]).map(option=>
-    '<div class="similar-prob-option"><span>'+esc(option.label)+'</span>'+
-    '<b>'+(option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+'</b>'+
-    '<small>'+esc(option.count)+'/'+esc(probabilities.sample_count||0)+'</small></div>'
-   ).join('')+'</div></div>'
+   '<div class="similar-prob-options">'+(market.options||[]).map(option=>{
+    const rawPct=Number(option.pct);
+    const barWidth=option.pct===null||option.pct===undefined||!Number.isFinite(rawPct)?0:Math.max(0,Math.min(100,rawPct));
+    return '<div class="similar-prob-option"><span class="similar-prob-option-label">'+esc(option.label)+'</span>'+
+     '<b>'+(option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+'</b>'+
+     '<small>'+esc(option.count)+'/'+esc(probabilities.sample_count||0)+'</small>'+
+     '<div class="similar-prob-track"><span class="similar-prob-fill" style="width:'+barWidth+'%"></span></div></div>';
+   }).join('')+'</div></div>'
   ).join('');
   const probabilityBlock='<div class="similar-probability-wrap">'+
    '<div class="similar-probability-heading">Tarihsel sonuç yüzdeleri · '+esc(probabilities.sample_count||0)+' filtrelenmiş maç</div>'+
