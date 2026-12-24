@@ -62,16 +62,16 @@ class HourlyArchiveExportTests(unittest.TestCase):
                 workbook = load_workbook(output, read_only=True, data_only=True)
                 self.assertEqual(workbook.sheetnames, ["Saatlik_Arsiv"])
                 ws = workbook["Saatlik_Arsiv"]
-                self.assertEqual(ws.max_row, 4)
-                self.assertEqual(ws["D3"].value, "Same Home")
-                self.assertEqual(ws["F3"].value, "1-0")
-                self.assertEqual(ws["D4"].value, "Other")
+                self.assertEqual(ws.max_row, 5)
+                self.assertEqual(ws["D4"].value, "Same Home")
+                self.assertEqual(ws["F4"].value, "1-0")
+                self.assertEqual(ws["D5"].value, "Other")
                 dk20_col = 8 + server.FIXED_MINUTE_KEYS.index("20") * len(server.DK_COLS[:-1])
-                self.assertEqual(ws.cell(3, dk20_col).value, "0-0")
-                self.assertEqual(ws.cell(3, dk20_col + 1).value, 2.1)
+                self.assertEqual(ws.cell(4, dk20_col).value, "0-0")
+                self.assertEqual(ws.cell(4, dk20_col + 1).value, 2.1)
                 dk35_col = 8 + server.FIXED_MINUTE_KEYS.index("35") * len(server.DK_COLS[:-1])
-                self.assertEqual(ws.cell(3, dk35_col).value, "1-0")
-                self.assertEqual(ws.cell(3, dk35_col + 1).value, 1.85)
+                self.assertEqual(ws.cell(4, dk35_col).value, "1-0")
+                self.assertEqual(ws.cell(4, dk35_col + 1).value, 1.85)
                 workbook.close()
             finally:
                 server.OUT_DIR = original_out_dir
@@ -163,8 +163,8 @@ class HourlyArchiveExportTests(unittest.TestCase):
 
                     workbook = load_workbook(workbook_path, read_only=True, data_only=True)
                     ws = workbook["Saatlik_Arsiv"]
-                    self.assertEqual(ws.max_row, 3)
-                    self.assertEqual(ws["D3"].value, "Inside")
+                    self.assertEqual(ws.max_row, 4)
+                    self.assertEqual(ws["D4"].value, "Inside")
                     workbook.close()
 
                     with self.assertRaises(HTTPError) as error:
