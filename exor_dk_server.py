@@ -3217,10 +3217,12 @@ def fetch_iddaa_live(custom_url=""):
 
             if isinstance(data, dict):
                 events = data.get("events")
+                score_map = data.get("sc") if isinstance(data.get("sc"), dict) else {}
                 if not isinstance(events, list):
                     raise ValueError("Etkinlik yanıtında events listesi yok")
             elif isinstance(data, list):
                 events = data
+                score_map = {}
             else:
                 raise ValueError("Etkinlik yanıtı liste veya events nesnesi değil")
 
@@ -3263,11 +3265,18 @@ def fetch_iddaa_live(custom_url=""):
                     except Exception:
                         pass
 
-                sc = (
-                    event.get("sc")
-                    if isinstance(event.get("sc"), dict)
-                    else {}
-                )
+                # Gerçek sportsbook şeması: skor data.sc[event.i] altında
+                # gelir; eski payload biçimindeki event.sc de geriye uyumludur.
+                sc = event.get("sc") if isinstance(event.get("sc"), dict) else {}
+                if not sc and isinstance(score_map, dict):
+                    sc = score_map.get(event_id) or {}
+                    if not sc and event_id.isdigit():
+                        sc = score_map.get(str(int(event_id))) or {}
+                if not isinstance(sc, dict):
+                    sc = {}
+
+                minute_source = dict(event)
+                minute_source["sc"] = sc
 
                 markets = (
                     event.get("m")
@@ -3287,7 +3296,7 @@ def fetch_iddaa_live(custom_url=""):
                     "away": str(event.get("an") or "").strip(),
                     "sc": sc,
                     "m": markets,
-                    "minute": _extract_live_minute(event),
+                    "minute": _extract_live_minute(minute_source),
                 }
 
                 if len(debug_samples) < 3 and markets:
