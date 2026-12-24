@@ -333,13 +333,18 @@ def capture_response(conn, url, http_status, payload, captured_at):
             raise ValueError("stats URL ve gövde maç kimlikleri farklı")
         match_minute = None
         period = None
-        canonical = conn.execute(
-            """
-            SELECT minute, sportradar_metadata_json
-            FROM matches WHERE sportradar_match_id=? LIMIT 1
-            """,
-            (url_match_id,),
-        ).fetchone()
+        match_columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(matches)").fetchall()
+        }
+        canonical = None
+        if {"minute", "sportradar_metadata_json", "sportradar_match_id"}.issubset(match_columns):
+            canonical = conn.execute(
+                """
+                SELECT minute, sportradar_metadata_json
+                FROM matches WHERE sportradar_match_id=? LIMIT 1
+                """,
+                (url_match_id,),
+            ).fetchone()
         if canonical:
             minute_text = str(canonical["minute"] or "").strip()
             minute_match = re.fullmatch(r"(\d+)(?:\+(\d+))?", minute_text)
