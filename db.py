@@ -558,7 +558,7 @@ def _historical_result_probabilities(candidates):
         center = (p + z2 / (2 * total)) / denominator
         margin = (z * math.sqrt((p * (1 - p) / total) +
                                 (z2 / (4 * total * total)))) / denominator
-        return round(max(0.0, (center - margin) * 100), 1), round(min(1.0, (center + margin) * 100), 1)
+        return round(max(0.0, (center - margin) * 100), 1), round(min(100.0, (center + margin) * 100), 1)
 
     groups = [
         ("MS", "Maç Sonucu", [
