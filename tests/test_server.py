@@ -98,17 +98,31 @@ def test_fmt_odd(raw, expected):
 # _seed_minute_slot
 # =========================================================
 
-def test_seed_slot_carries_previous_values():
+def test_seed_slot_carries_odds_only_into_unobserved_minute_gaps():
     row = {"dk": {"65": {"SK": "1-0", "MS1": "2,50", "ts": "10:00"}}}
     slot = srv._seed_minute_slot(row, "68", "10:05")
     assert slot["SK"] == "1-0"
-    assert slot["MS1"] == "2,50"
+    assert "MS1" not in slot
     assert slot["ts"] == "10:05"
-    # Boşluk dakikaları dolduruldu: 66, 67
+    # Boşluk dakikaları dolduruldu: 66, 67; yalnızca bu boşluklar önceki oranı taşır.
     assert "66" in row["dk"]
     assert "67" in row["dk"]
     assert row["dk"]["66"]["SK"] == "1-0"
     assert row["dk"]["67"]["MS1"] == "2,50"
+
+
+def test_clear_current_minute_market_odds_removes_stale_values_only():
+    slot = {"SK": "0-0", "MIN": "73'", "MS1": "1,28", "1,5A": "1,50"}
+    srv._clear_current_minute_market_odds(slot)
+    assert slot == {"SK": "0-0", "MIN": "73'"}
+
+
+def test_clear_current_minute_market_odds_handles_same_minute_repoll():
+    slot = {"SK": "0-0", "MS1": "1,28", "1,5A": "1,50"}
+    srv._clear_current_minute_market_odds(slot)
+    # İddaa bu poll'da Alt marketini sunmuyorsa artık güncel slotta kalmaz.
+    assert "MS1" not in slot
+    assert "1,5A" not in slot
 
 
 def test_seed_slot_extra_time_gap():
@@ -172,6 +186,18 @@ def test_extract_markets_alt_ust():
     out = srv.extract_iddaa_markets(raw)
     assert out["2,5A"] == "1,88"
     assert out["2,5Ü"] == "1,88"
+
+
+def test_extract_markets_ignores_unavailable_dash_outcomes():
+    raw = {"m": [
+        {"st": 14, "sov": "1.5", "o": [
+            _mk_outcome("Alt", "-"),
+            _mk_outcome("Üst", 4.06),
+        ]}
+    ]}
+    out = srv.extract_iddaa_markets(raw)
+    assert "1,5A" not in out
+    assert out["1,5Ü"] == "4,06"
 
 
 def test_extract_markets_ignores_unknown_st():
