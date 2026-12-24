@@ -4275,15 +4275,17 @@ def _write_matrix_sheet(ws, rows):
             ws.cell(2, col, market).font = Font(bold=True)
             col += 1
 
-    # Third header row records when that minute's first snapshot was captured.
+    # The timestamp row is shared by the matrix: use the first row's
+    # per-minute capture times and repeat each time across that minute group.
+    timestamp_source = (rows[0].get("dk") or {}) if rows else {}
     col = 8
     for minute_key in minute_keys:
-        timestamp = ""
+        timestamp = _minute_slot_time_display(timestamp_source.get(minute_key))
         for market in cols:
-            ws.cell(3, col, timestamp)
-            ws.cell(3, col).fill = time_fill
-            ws.cell(3, col).font = Font(italic=True, color="64748B")
-            ws.cell(3, col).alignment = Alignment(horizontal="center")
+            time_cell = ws.cell(3, col, timestamp)
+            time_cell.fill = time_fill
+            time_cell.font = Font(italic=True, color="64748B")
+            time_cell.alignment = Alignment(horizontal="center")
             col += 1
 
     row_idx = 4
@@ -4311,13 +4313,7 @@ def _write_matrix_sheet(ws, rows):
         col = 8
         for minute_key in minute_keys:
             slot = dk_map.get(minute_key, {})
-            timestamp = _minute_slot_time_display(slot)
             for market in cols:
-                if timestamp:
-                    time_cell = ws.cell(3, col, timestamp)
-                    time_cell.fill = time_fill
-                    time_cell.font = Font(italic=True, color="64748B")
-                    time_cell.alignment = Alignment(horizontal="center")
                 raw = (
                     slot.get(market, "")
                     if market == "SK"
