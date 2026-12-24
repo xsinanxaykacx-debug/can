@@ -1102,7 +1102,9 @@ function renderBotExAutoResults(results){
    '<div class="botex-market"><b>'+esc(group.label)+'</b>'+
    (group.options||[]).map(option=>'<div>'+esc(option.label)+': <strong>'+
     (option.pct===null||option.pct===undefined?'—':'%'+esc(option.pct))+
-    '</strong> <small>('+esc(option.count)+'/'+esc(probs.sample_count||0)+')</small></div>').join('')+
+     '</strong> <small>('+esc(option.count)+'/'+esc(probs.sample_count||0)+') · %95 GA '+
+     (option.ci95_low===null||option.ci95_low===undefined?'—':'%'+esc(option.ci95_low)+'–%'+esc(option.ci95_high))+
+     '</small></div>').join('')+
    '</div>'
   ).join('');
   const goalStats=summary.next_goal_window_stats||{};
