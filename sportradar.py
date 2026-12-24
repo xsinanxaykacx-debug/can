@@ -11,24 +11,6 @@ from urllib.parse import urlsplit
 
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS sportradar_matches (
-    match_id TEXT PRIMARY KEY,
-    home_team_id TEXT,
-    away_team_id TEXT,
-    home_team TEXT,
-    away_team TEXT,
-    country TEXT,
-    tournament TEXT,
-    season TEXT,
-    match_status TEXT,
-    period TEXT,
-    home_score INTEGER,
-    away_score INTEGER,
-    played_seconds INTEGER,
-    coverage_json TEXT NOT NULL DEFAULT '{}',
-    metadata_json TEXT NOT NULL DEFAULT '{}',
-    captured_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS sportradar_stats_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     match_id TEXT NOT NULL,
@@ -223,8 +205,6 @@ def normalize_timeline(payload):
 def init_schema(conn):
     """Install Sportradar tables and migrate the early hash-unique snapshot schema."""
     conn.executescript(SCHEMA)
-    import sportradar_matching
-    sportradar_matching.init_schema(conn)
     indexes = conn.execute(
         "PRAGMA index_list(sportradar_stats_snapshots)"
     ).fetchall()
@@ -344,10 +324,8 @@ def capture_response(conn, url, http_status, payload, captured_at):
         body_match_id = item["match_id"]
         if body_match_id != url_match_id:
             raise ValueError("match_info URL ve gövde maç kimlikleri farklı")
-        store_match_info(conn, payload, captured_at)
-        import sportradar_matching
-        matching = sportradar_matching.run_auto_matching(conn, captured_at)
-        result = {"match_saved": True, "matching": matching}
+        stored = store_match_info(conn, payload, captured_at)
+        result = {"match_saved": bool(stored), "canonical_match_updated": bool(stored)}
     elif feed == "match_detailsextended":
         stats = normalize_stats(payload)
         body_match_id = stats.get("match_id")
@@ -380,42 +358,48 @@ def capture_response(conn, url, http_status, payload, captured_at):
 
 
 def store_match_info(conn, payload, captured_at):
+    """Enrich the existing canonical match row; never create a second match row."""
     item = normalize_match_info(payload)
-    conn.execute(
+    columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(matches)").fetchall()
+    }
+    required = {"sportradar_match_id", "home", "away", "league", "last_score",
+                "minute", "status", "active", "last_seen"}
+    if not required.issubset(columns):
+        # Standalone parser tests / legacy databases may not have the canonical
+        # match table yet. Do not create a parallel provider match record.
+        return None
+
+    score = None
+    if item["home_score"] is not None and item["away_score"] is not None:
+        score = f'{item["home_score"]}-{item["away_score"]}'
+    minute = (
+        str(max(0, item["played_seconds"] // 60))
+        if item["played_seconds"] is not None else None
+    )
+    status = str(item["match_status"] or "")
+    active = 0 if status.casefold() in {"ended", "closed", "finished", "complete"} else 1
+
+    cur = conn.execute(
         """
-        INSERT INTO sportradar_matches(
-            match_id, home_team_id, away_team_id, home_team, away_team,
-            country, tournament, season, match_status, period,
-            home_score, away_score, played_seconds, coverage_json,
-            metadata_json, captured_at
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        ON CONFLICT(match_id) DO UPDATE SET
-            home_team_id=excluded.home_team_id,
-            away_team_id=excluded.away_team_id,
-            home_team=excluded.home_team,
-            away_team=excluded.away_team,
-            country=excluded.country,
-            tournament=excluded.tournament,
-            season=excluded.season,
-            match_status=excluded.match_status,
-            period=excluded.period,
-            home_score=excluded.home_score,
-            away_score=excluded.away_score,
-            played_seconds=excluded.played_seconds,
-            coverage_json=excluded.coverage_json,
-            metadata_json=excluded.metadata_json,
-            captured_at=excluded.captured_at
+        UPDATE matches SET
+            home=COALESCE(NULLIF(?, ''), home),
+            away=COALESCE(NULLIF(?, ''), away),
+            league=COALESCE(NULLIF(?, ''), league),
+            last_score=COALESCE(?, last_score),
+            minute=COALESCE(?, minute),
+            status=COALESCE(NULLIF(?, ''), status),
+            active=CASE WHEN ? IN ('ended','closed','finished','complete') THEN 0 ELSE active END,
+            last_seen=?
+        WHERE sportradar_match_id=?
         """,
         (
-            item["match_id"], item["home_team_id"], item["away_team_id"],
-            item["home_team"], item["away_team"], item["country"],
-            item["tournament"], item["season"], item["match_status"],
-            item["period"], item["home_score"], item["away_score"],
-            item["played_seconds"], _canonical_json(item["coverage"]),
-            _canonical_json(item["metadata"]), captured_at,
+            item["home_team"] or "", item["away_team"] or "",
+            " · ".join(part for part in (item["country"], item["tournament"]) if part),
+            score, minute, status, status.casefold(), captured_at, item["match_id"],
         ),
     )
-    return item
+    return item if cur.rowcount else None
 
 
 def store_stats(conn, match_id, payload, captured_at, match_minute=None, period=None):
