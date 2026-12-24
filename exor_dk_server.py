@@ -1050,7 +1050,9 @@ function renderSimilarPanel(){
   ['Yakın eşleşme',summary.similar_count||0],
   ['Sonraki dakikalarda gol',(summary.goal_after_count||0)+' ('+pct+'%)'],
   ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0],
-  ['Sonraki 5 dk gol',((summary.next_goal_windows||{})[5]||0)+'/'+(summary.next_goal_known||0)]
+  ['Sonraki 5 dk gol',((summary.next_goal_windows||{})[5]||0)+'/'+(summary.next_goal_known||0)],
+  ['Sonraki 10 dk gol',((summary.next_goal_windows||{})[10]||0)+'/'+(summary.next_goal_known||0)],
+  ['Sonraki 15 dk gol',((summary.next_goal_windows||{})[15]||0)+'/'+(summary.next_goal_known||0)]
  ];
  const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
  const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
