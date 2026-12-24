@@ -4244,7 +4244,7 @@ def _minute_slot_time_display(slot):
         return ""
     if "T" in raw:
         raw = raw.rsplit("T", 1)[-1]
-    return raw[:5] if re.match(r"^\\d{2}:\\d{2}", raw) else raw
+    return raw[:5] if re.match(r"^\d{2}:\d{2}", raw) else raw
 
 
 def _write_matrix_sheet(ws, rows):
