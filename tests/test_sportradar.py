@@ -177,3 +177,137 @@ def test_db_init_installs_sportradar_schema(tmp_path):
         assert "sportradar_events" in names
     finally:
         db.close_all()
+
+
+def test_classify_feed_url_ignores_signed_query_and_accepts_only_known_endpoints():
+    signed = (
+        "https://lmt.fn.sportradar.com/common/tr/Etc:UTC/gismo/"
+        "match_detailsextended/77872558?T=secret-signed-token"
+    )
+    assert sportradar.classify_feed_url(signed) == (
+        "match_detailsextended", "77872558"
+    )
+    assert sportradar.classify_feed_url(
+        "https://example.test/gismo/match_timelinedelta/77872558/"
+    ) == ("match_timelinedelta", "77872558")
+    assert sportradar.classify_feed_url(
+        "https://example.test/gismo/other/77872558?T=secret"
+    ) is None
+
+
+def test_capture_response_persists_all_three_live_feeds(conn):
+    base = "https://lmt.fn.sportradar.com/common/tr/Etc:UTC/gismo"
+    info_url = base + "/match_info/77872558?T=private-token"
+    stats_url = base + "/match_detailsextended/77872558?T=rotating-token"
+    timeline_url = base + "/match_timelinedelta/77872558?T=another-token"
+
+    info_result = sportradar.capture_response(
+        conn, info_url, 200, match_info(), "2026-12-24T16:00:00.000"
+    )
+    stats_result = sportradar.capture_response(
+        conn, stats_url, 200, stats_payload(), "2026-12-24T16:00:01.000"
+    )
+    timeline_result = sportradar.capture_response(
+        conn, timeline_url, 200, timeline_payload(), "2026-12-24T16:00:02.000"
+    )
+
+    assert info_result["captured"] is True
+    assert stats_result["stats_saved"] is True
+    assert timeline_result["events_changed"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_matches").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_stats_snapshots").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_events").fetchone()[0] == 1
+    feeds = {
+        row["feed_name"]: row
+        for row in conn.execute("SELECT * FROM sportradar_feed_state").fetchall()
+    }
+    assert set(feeds) == {
+        "match_info", "match_detailsextended", "match_timelinedelta"
+    }
+    assert all(row["last_http_status"] == 200 for row in feeds.values())
+    assert all(row["last_success_at"] for row in feeds.values())
+    assert "private-token" not in json.dumps([
+        dict(row) for row in conn.execute("SELECT * FROM sportradar_feed_state")
+    ])
+
+
+def test_capture_response_rejects_url_body_match_id_mismatch(conn):
+    payload = match_info()
+    payload["data"]["match"]["_id"] = 123
+    with pytest.raises(ValueError, match="kimlikleri farklı"):
+        sportradar.capture_response(
+            conn,
+            "https://example.test/gismo/match_info/77872558?T=secret",
+            200, payload, "t1",
+        )
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_matches").fetchone()[0] == 0
+
+
+def test_capture_response_records_http_errors_without_fake_data(conn):
+    result = sportradar.capture_response(
+        conn,
+        "https://example.test/gismo/match_detailsextended/77872558?T=secret",
+        403, None, "t1",
+    )
+    assert result == {
+        "feed": "match_detailsextended",
+        "match_id": "77872558",
+        "captured": False,
+        "reason": "HTTP status 403",
+    }
+    state = conn.execute(
+        "SELECT last_http_status, last_success_at, last_error, response_count "
+        "FROM sportradar_feed_state WHERE feed_name='match_detailsextended'"
+    ).fetchone()
+    assert state["last_http_status"] == 403
+    assert state["last_success_at"] is None
+    assert state["last_error"] == "HTTP status 403"
+    assert state["response_count"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM sportradar_stats_snapshots").fetchone()[0] == 0
+
+
+def test_stats_change_sequence_can_return_to_an_earlier_value(conn):
+    assert sportradar.store_stats(conn, "77872558", stats_payload(76), "t1") is True
+    assert sportradar.store_stats(conn, "77872558", stats_payload(57), "t2") is True
+    assert sportradar.store_stats(conn, "77872558", stats_payload(76), "t3") is True
+    rows = conn.execute(
+        "SELECT captured_at FROM sportradar_stats_snapshots ORDER BY id"
+    ).fetchall()
+    assert [row["captured_at"] for row in rows] == ["t1", "t2", "t3"]
+
+
+def test_init_schema_migrates_old_unique_hash_snapshot_table(tmp_path):
+    import sqlite3
+    connection = sqlite3.connect(str(tmp_path / "legacy.db"))
+    connection.row_factory = sqlite3.Row
+    connection.execute("""
+        CREATE TABLE sportradar_stats_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            match_id TEXT NOT NULL,
+            captured_at TEXT NOT NULL,
+            match_minute INTEGER,
+            period TEXT,
+            payload_hash TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            UNIQUE(match_id, payload_hash)
+        )
+    """)
+    connection.execute("""
+        INSERT INTO sportradar_stats_snapshots(
+            match_id, captured_at, payload_hash, payload_json
+        ) VALUES('77872558','t1','same-hash','{}')
+    """)
+    sportradar.init_schema(connection)
+    indexes = connection.execute(
+        "PRAGMA index_list(sportradar_stats_snapshots)"
+    ).fetchall()
+    assert not any(bool(row[2]) and str(row[3] or "") == "u" for row in indexes)
+    connection.execute("""
+        INSERT INTO sportradar_stats_snapshots(
+            match_id, captured_at, payload_hash, payload_json
+        ) VALUES('77872558','t2','same-hash','{}')
+    """)
+    assert connection.execute(
+        "SELECT COUNT(*) FROM sportradar_stats_snapshots"
+    ).fetchone()[0] == 2
+    connection.close()
