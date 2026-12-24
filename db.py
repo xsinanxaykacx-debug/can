@@ -654,19 +654,24 @@ def _next_goal_window_statistics(candidates):
         for item in candidates:
             delta = item.get("next_goal_delta")
             observation = item.get("next_goal_observation")
+            if observation == "no_goal":
+                # Final skor, eşleşen dakika skoruyla aynı: maç boyunca yeni gol yok.
+                observed.append(False)
+                continue
             if delta is not None:
                 try:
                     delta = int(delta)
+                    observed_through = int(item.get("next_goal_observed_through") or 0)
                 except (TypeError, ValueError, OverflowError):
                     continue
                 if delta <= 0:
                     continue
-                observed.append(0 < delta <= window)
-            elif observation == "no_goal":
-                # Final skor, eşleşen dakika skoruyla aynı: maç boyunca yeni gol yok.
-                observed.append(False)
-            # "unknown": sonraki gol var, ancak dakika kaydı eksik olduğu için
-            # pencere içine mi dışına mı düştüğü doğrulanamıyor; paydaya alınmaz.
+                if delta <= window and observed_through >= delta:
+                    observed.append(True)
+                elif delta > window and observed_through >= window:
+                    observed.append(False)
+            # Eksik dakika kaydı nedeniyle pencerenin tamamı gözlemlenemiyorsa
+            # aday bu pencerenin paydasına alınmaz.
 
         successes = sum(observed)
         sample_count = len(observed)
@@ -848,11 +853,19 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             (row["id"],),
         ).fetchall()
         later_scores = []
+        later_observed_offsets = set()
         for later in later_rows:
             number = _minute_number(later["minute_key"])
             score = _parse_score_pair(later["sk"])
             if number is not None and number > historical_minute and score is not None:
                 later_scores.append((number, str(later["minute_key"]), sum(score)))
+                later_observed_offsets.add(number - historical_minute)
+        observed_through = 0
+        for offset in sorted(later_observed_offsets):
+            if offset == observed_through + 1:
+                observed_through = offset
+            elif offset > observed_through + 1:
+                break
         for number, display, total_goals in sorted(later_scores):
             if total_goals > minute_total:
                 next_goal_minute = display
@@ -906,6 +919,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             "next_goal_minute": next_goal_minute,
             "next_goal_delta": next_goal_delta,
             "next_goal_observation": next_goal_observation,
+            "next_goal_observed_through": observed_through,
         }
         current = best_by_match.get(row["id"])
         rank = (
