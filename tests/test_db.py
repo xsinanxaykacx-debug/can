@@ -509,3 +509,57 @@ def test_mark_finished_event_ids_only_updates_terminal_ids(conn):
     assert ended_saved["active"] == 0
     assert live_saved["status"] == ""
     assert live_saved["active"] == 1
+
+def test_similar_match_probabilities_use_only_filtered_final_scores(conn):
+    target = {
+        **_sample_row(), "home": "Target", "away": "Live",
+        "status": "", "active": True,
+    }
+    target_id = db.upsert_match(conn, target, "2026-12-19T10:00:00")
+    target_slot = {"SK": "0-0", "MS1": "2.50"}
+    db.upsert_minute_slot(conn, target_id, "53", target_slot, "2026-12-19T10:00:00")
+
+    final_scores = ["1-0", "1-1", "0-2", "2-2"]
+    for index, final_score in enumerate(final_scores):
+        historical = {
+            **_sample_row(),
+            "date": f"2026-12-{20 + index}",
+            "home": f"Historical{index}",
+            "away": "Candidate",
+            "last_score": final_score,
+            "status": "ended",
+            "active": False,
+        }
+        historical_id = db.upsert_match(
+            conn, historical, "2026-12-19T10:00:00"
+        )
+        db.upsert_minute_slot(conn, historical_id, "53", {
+            "SK": "0-0", "MS1": "2.50",
+        }, "2026-12-19T10:00:00")
+
+    target_key = (
+        target["date"] + "|" + target["time"] + "|"
+        + target["home"] + "|" + target["away"]
+    )
+    result = db.find_similar_live_matches(
+        conn, target_key, "53", target_slot, tolerance=0.05,
+        market_keys=["MS1"], target_score="0-0",
+    )
+
+    assert result["summary"]["count"] == 4
+    probabilities = result["summary"]["historical_probabilities"]
+    assert probabilities["sample_count"] == 4
+    markets = {item["key"]: item for item in probabilities["markets"]}
+
+    ms = {item["key"]: item for item in markets["MS"]["options"]}
+    assert (ms["1"]["count"], ms["1"]["pct"]) == (1, 25.0)
+    assert (ms["X"]["count"], ms["X"]["pct"]) == (2, 50.0)
+    assert (ms["2"]["count"], ms["2"]["pct"]) == (1, 25.0)
+
+    kg = {item["key"]: item for item in markets["KG"]["options"]}
+    assert (kg["KGV"]["count"], kg["KGV"]["pct"]) == (2, 50.0)
+    assert (kg["KGY"]["count"], kg["KGY"]["pct"]) == (2, 50.0)
+
+    over_25 = {item["key"]: item for item in markets["2,5"]["options"]}
+    assert (over_25["2,5A"]["count"], over_25["2,5A"]["pct"]) == (3, 75.0)
+    assert (over_25["2,5Ü"]["count"], over_25["2,5Ü"]["pct"]) == (1, 25.0)
