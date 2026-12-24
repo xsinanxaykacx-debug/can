@@ -4775,25 +4775,11 @@ class Handler(BaseHTTPRequestHandler):
 
                 save_json_locked()
 
-                # SQLite'ı da temizle (maç/slot/snapshot/alarm)
-                if HAS_DB:
-                    conn = _db_conn()
-                    if conn is not None:
-                        try:
-                            conn.execute("BEGIN")
-                            conn.execute("DELETE FROM odds_snapshots")
-                            conn.execute("DELETE FROM minute_slots")
-                            conn.execute("DELETE FROM matches")
-                            conn.execute("DELETE FROM alarms_fired")
-                            conn.execute("COMMIT")
-                        except Exception as exc:
-                            try:
-                                conn.execute("ROLLBACK")
-                            except Exception:
-                                pass
-                            print(f"[DB CLEAR HATA] {exc}")
-
-                LAST_LOG = "JSON matris, WS dakika kayıtları ve SQLite arşivi sıfırlandı."
+                # SQLite tarihsel arşiv kalıcıdır. Bu işlem yalnızca canlı
+                # çalışma görünümünü sıfırlar; hiçbir arşiv tablosuna DELETE uygulanmaz.
+                LAST_LOG = (
+                    "Canlı görünüm sıfırlandı. SQLite maç, dakika ve oran arşivi korundu."
+                )
 
         elif path == "/api/export":
 
@@ -5036,7 +5022,8 @@ if __name__ == "__main__":
                     deleted = dbmod.cleanup_old_snapshots(c, SNAPSHOT_RETENTION_DAYS)
                     if deleted:
                         print(f"[DB TEMİZLİK] {deleted} eski snapshot silindi")
-                        dbmod.vacuum_db(c)
+                    # VACUUM her saat büyük arşivi baştan yazabileceği için
+                    # otomatik temizlik döngüsünde çalıştırılmaz.
                 except Exception as exc:
                     print(f"[DB TEMİZLİK HATA] {exc}")
 

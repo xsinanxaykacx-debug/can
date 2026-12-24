@@ -907,3 +907,29 @@ def test_similar_matches_count_final_no_goal_as_observed_but_exclude_unknown_tim
     assert result["summary"]["goal_after_sample_count"] == 1
     assert result["summary"]["goal_after_pct"] == 0.0
 
+
+
+def test_similar_match_query_uses_minute_range_and_keeps_exact_score_filter(conn):
+    target = _sample_row()
+    target["home"] = "Target"
+    target["away"] = "Match"
+    target["active"] = True
+    target_id = db.upsert_match(conn, target, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, target_id, "65", target["dk"]["65"], "2026-12-19T10:00:00")
+
+    candidate = _sample_row()
+    candidate["home"] = "Historical"
+    candidate["away"] = "Match"
+    candidate["active"] = False
+    candidate["last_score"] = "2-0"
+    candidate_id = db.upsert_match(conn, candidate, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, candidate_id, "65", candidate["dk"]["65"], "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, candidate_id, "80", {"SK":"2-0","MS1":"2,00"}, "2026-12-19T10:15:00")
+
+    result = db.find_similar_live_matches(
+        conn, target["date"]+"|"+target["time"]+"|"+target["home"]+"|"+target["away"],
+        "65", {"MS1":"2,50"}, tolerance=0.05, market_keys=["MS1"],
+        min_minute=64, max_minute=66, target_score="1-0",
+    )
+    assert len(result["matches"]) == 1
+    assert result["matches"][0]["home"] == "Historical"

@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS minute_slots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     match_id INTEGER NOT NULL,
     minute_key TEXT NOT NULL,
+    minute_num INTEGER,
     ts TEXT,
     minute_display TEXT,
     sk TEXT,
@@ -102,6 +103,50 @@ def connect(db_path):
     }
     if "status" not in columns:
         conn.execute("ALTER TABLE matches ADD COLUMN status TEXT DEFAULT ''")
+
+    # Sayısal dakika alanı eski arşivi silmeden eklenir. Bir defalık migration
+    # meta bayrağıyla korunur; her açılışta milyonlarca slot yeniden taranmaz.
+    slot_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(minute_slots)").fetchall()
+    }
+    if "minute_num" not in slot_columns:
+        conn.execute("ALTER TABLE minute_slots ADD COLUMN minute_num INTEGER")
+
+    migrated = conn.execute(
+        "SELECT value FROM meta WHERE key='minute_num_migrated'"
+    ).fetchone()
+    if not migrated or migrated["value"] != "1":
+        cursor = conn.execute(
+            "SELECT id, minute_key FROM minute_slots WHERE minute_num IS NULL"
+        )
+        while True:
+            batch = cursor.fetchmany(5000)
+            if not batch:
+                break
+            updates = []
+            for item in batch:
+                match = re.fullmatch(r"(\\d+)(?:\\+(\\d+))?", str(item["minute_key"] or "").strip())
+                number = int(match.group(1)) + int(match.group(2) or 0) if match else None
+                if number is not None:
+                    updates.append((number, item["id"]))
+            if updates:
+                conn.executemany(
+                    "UPDATE minute_slots SET minute_num=? WHERE id=?", updates
+                )
+        conn.execute(
+            "INSERT INTO meta(key, value) VALUES('minute_num_migrated', '1') "
+            "ON CONFLICT(key) DO UPDATE SET value='1'"
+        )
+
+    # Hem dakika aralığı taramasını hem maç bazlı kısa geçmiş okumalarını hızlandır.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_slots_minute_match "
+        "ON minute_slots(minute_num, match_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_slots_match_minute "
+        "ON minute_slots(match_id, minute_num)"
+    )
 
     _LOCAL.conn = conn
     _LOCAL.path = db_path
@@ -263,10 +308,11 @@ def upsert_minute_slot(conn, match_id, minute_key, slot, now_iso):
     conn.execute(
         """
         INSERT INTO minute_slots(
-            match_id, minute_key, ts, minute_display,
+            match_id, minute_key, minute_num, ts, minute_display,
             sk, odds_json, updated_at
-        ) VALUES(?,?,?,?,?,?,?)
+        ) VALUES(?,?,?,?,?,?,?,?)
         ON CONFLICT(match_id, minute_key) DO UPDATE SET
+            minute_num=excluded.minute_num,
             ts=excluded.ts,
             minute_display=excluded.minute_display,
             sk=excluded.sk,
@@ -276,6 +322,7 @@ def upsert_minute_slot(conn, match_id, minute_key, slot, now_iso):
         (
             match_id,
             str(minute_key),
+            _minute_number(minute_key),
             slot.get("ts", ""),
             slot.get("MIN", ""),
             str(sk) if sk else "",
@@ -447,8 +494,13 @@ def _minute_odds_movement(conn, match_id, minute_key, markets, window_minutes=5)
                 "to_minute": str(minute_key), "markets": {}}
 
     rows = conn.execute(
-        "SELECT minute_key, odds_json FROM minute_slots WHERE match_id=?",
-        (match_id,),
+        """
+        SELECT minute_key, odds_json
+        FROM minute_slots
+        WHERE match_id=? AND minute_num BETWEEN ? AND ?
+        ORDER BY minute_num ASC
+        """,
+        (match_id, max(1, end_minute - window_minutes), end_minute),
     ).fetchall()
     slots = []
     for row in rows:
@@ -803,15 +855,17 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
           )
           AND m.match_key <> ?
           AND TRIM(COALESCE(m.last_score, '')) <> ''
+          AND ms.minute_num BETWEEN ? AND ?
+        ORDER BY ms.minute_num ASC, m.id ASC
         """,
-        (str(match_key),),
-    ).fetchall()
+        (str(match_key), min_minute, max_minute),
+    )
 
     # Aynı tarihsel maç aralıkta birden fazla dakika kaydıyla eşleşebilir.
     # Her maç için en yakın dakika, ardından en küçük oran farkı seçilir.
     best_by_match = {}
     for row in rows:
-        historical_minute = _minute_number(row["minute_key"])
+        historical_minute = row["minute_num"]
         if historical_minute is None or not min_minute <= historical_minute <= max_minute:
             continue
         minute_score = _parse_score_pair(row["sk"])
@@ -851,13 +905,18 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         goal_after = final_total > minute_total
         next_goal_minute = None
         later_rows = conn.execute(
-            "SELECT minute_key, sk FROM minute_slots WHERE match_id=?",
-            (row["id"],),
+            """
+            SELECT minute_num, minute_key, sk
+            FROM minute_slots
+            WHERE match_id=? AND minute_num > ?
+            ORDER BY minute_num ASC
+            """,
+            (row["id"], historical_minute),
         ).fetchall()
         later_scores = []
         later_observed_offsets = set()
         for later in later_rows:
-            number = _minute_number(later["minute_key"])
+            number = later["minute_num"]
             score = _parse_score_pair(later["sk"])
             if number is not None and number > historical_minute and score is not None:
                 later_scores.append((number, str(later["minute_key"]), sum(score)))
