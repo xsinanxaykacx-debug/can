@@ -68,7 +68,7 @@ def test_empty_successful_poll_does_not_mark_existing_matches_inactive(
         "m": [],
     }
     srv.ingest([event], source_label="test")
-    key = "2026-12-23|21:00|Home|Away"
+    key = "feed-1"
     assert srv.MATRIX[key]["active"] is True
 
     # A structurally valid but empty response is not sufficient evidence
