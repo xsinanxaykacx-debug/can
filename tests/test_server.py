@@ -58,6 +58,86 @@ def test_find_current_odds_records_extracts_event_markets():
     ]
 
 
+def test_find_current_odds_records_parses_real_signalr_market_schema():
+    frame = {
+        "type": 1,
+        "target": "currentOdds",
+        "arguments": [{
+            "eid": 3494789,
+            "sid": 1,
+            "m": [
+                {
+                    "i": 93548933, "k": "4_1", "s": 1,
+                    "o": [
+                        {"n": 1, "na": "1", "o": 1.42},
+                        {"n": 2, "na": "0", "o": 3.30},
+                        {"n": 3, "na": "2", "o": 5.10},
+                    ],
+                },
+                {
+                    "i": 93548934, "k": "4_131", "s": 1,
+                    "o": [
+                        {"n": 1, "na": "Var", "o": 1.72},
+                        {"n": 2, "na": "Yok", "o": 2.02},
+                    ],
+                },
+                {
+                    "i": 93548935, "k": "4_14", "s": 1, "sov": "2.5",
+                    "o": [
+                        {"n": 1, "na": "Alt", "o": 1.88},
+                        {"n": 2, "na": "Üst", "o": 1.92},
+                    ],
+                },
+                {
+                    "i": 93548936, "k": "4_14", "s": 1, "sov": "0.5",
+                    "o": [
+                        {"n": 1, "na": "Alt", "o": 1.12},
+                        {"n": 2, "na": "Üst", "o": 4.80},
+                    ],
+                },
+                {
+                    "i": 93548937, "k": "4_14", "s": 1, "sov": "4.5",
+                    "o": [
+                        {"n": 1, "na": "Alt", "o": 1.40},
+                        {"n": 2, "na": "Üst", "o": 2.60},
+                    ],
+                },
+            ],
+        }],
+    }
+    assert srv._find_current_odds_records(frame) == [
+        ("3494789", {
+            "MS1": "1,42", "MSX": "3,30", "MS2": "5,10",
+            "KGV": "1,72", "KGY": "2,02",
+            "2,5A": "1,88", "2,5Ü": "1,92",
+            "0,5A": "1,12", "0,5Ü": "4,80",
+        })
+    ]
+
+
+def test_extract_signalr_markets_ignores_unavailable_and_unselected_lines():
+    raw = {
+        "sid": 1,
+        "m": [
+            {
+                "k": "4_14", "sov": "1.5",
+                "o": [
+                    {"na": "Alt", "o": "-"},
+                    {"na": "Üst", "o": 2.04},
+                ],
+            },
+            {
+                "k": "4_14", "sov": "5.5",
+                "o": [
+                    {"na": "Alt", "o": 1.20},
+                    {"na": "Üst", "o": 4.10},
+                ],
+            },
+        ],
+    }
+    assert srv.extract_iddaa_markets(raw) == {"1,5Ü": "2,04"}
+
+
 def test_append_ws_odds_keeps_distinct_prices_in_order():
     slot = {}
     assert srv._append_ws_odds(slot, {"MS1": "1,42"}, "2026-12-24T13:00:01.000")
