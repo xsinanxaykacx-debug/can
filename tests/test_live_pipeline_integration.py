@@ -230,3 +230,30 @@ def test_single_feed_keeps_multiple_odds_changes_in_one_minute(isolated_pipeline
         ]
     finally:
         conn.close()
+
+
+def test_matrix_deduplicates_changed_event_id_by_stable_sportradar_id(isolated_pipeline):
+    first = _event("event-old", "65", "0-0", 2.10)
+    first["sportradar_match_id"] = "77872558"
+    second = _event("event-new", "66", "1-0", 2.00)
+    second["sportradar_match_id"] = "77872558"
+
+    srv.ingest([first], source_label="iddaa")
+    srv.ingest([second], source_label="iddaa")
+
+    assert len(srv.MATRIX) == 1
+    row = next(iter(srv.MATRIX.values()))
+    assert row["event_id"] == "event-new"
+    assert row["sportradar_match_id"] == "77872558"
+    assert row["minute"] == "66"
+    assert row["last_score"] == "1-0"
+
+    conn = sqlite3.connect(isolated_pipeline["DB_PATH"])
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
+        saved = conn.execute(
+            "SELECT event_id, sportradar_match_id, last_score FROM matches"
+        ).fetchone()
+        assert saved == ("event-new", "77872558", "1-0")
+    finally:
+        conn.close()
