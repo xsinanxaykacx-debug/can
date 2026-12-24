@@ -3187,10 +3187,10 @@ def _extract_live_minute(raw):
 
 
 def fetch_iddaa_live(custom_url=""):
-    # Tek maç listesi girişi: yalnız futbol canlı etkinlik akışı.
-    # type=0 ikinci bir paralel maç listesi olarak sorgulanmaz.
+    # Tek maç/oran girişi: daha geniş market kapsamı sağlayan type=0 akışı.
+    # Canlı futbol filtresi sid=1 ve s=1 ile aşağıda uygulanır.
     urls = [custom_url] if custom_url else [
-        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=1&version=0",
+        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0",
     ]
 
     comp_map = {}
