@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS matches (
     away TEXT,
     last_score TEXT,
     minute TEXT,
+    status TEXT DEFAULT '',
     active INTEGER DEFAULT 1,
     first_seen TEXT,
     last_seen TEXT
@@ -95,6 +96,12 @@ def connect(db_path):
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
+    # Mevcut KAYITLAR/exor.db dosyalarını silmeden geriye uyumlu şema genişletmesi.
+    columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(matches)").fetchall()
+    }
+    if "status" not in columns:
+        conn.execute("ALTER TABLE matches ADD COLUMN status TEXT DEFAULT ''")
 
     _LOCAL.conn = conn
     _LOCAL.path = db_path
@@ -167,7 +174,7 @@ def upsert_match(conn, row, now_iso):
             """
             UPDATE matches SET
                 event_id=?, date=?, time=?, league=?,
-                home=?, away=?, last_score=?, minute=?,
+                home=?, away=?, last_score=?, minute=?, status=?,
                 active=?, last_seen=?
             WHERE id=?
             """,
@@ -180,6 +187,7 @@ def upsert_match(conn, row, now_iso):
                 row.get("away", ""),
                 row.get("last_score", ""),
                 row.get("minute") if row.get("minute") is not None else "",
+                str(row.get("status") or ""),
                 1 if row.get("active") else 0,
                 now_iso,
                 existing["id"],
@@ -191,9 +199,9 @@ def upsert_match(conn, row, now_iso):
         """
         INSERT INTO matches(
             match_key, event_id, date, time, league,
-            home, away, last_score, minute, active,
+            home, away, last_score, minute, status, active,
             first_seen, last_seen
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             match_key,
@@ -205,6 +213,7 @@ def upsert_match(conn, row, now_iso):
             row.get("away", ""),
             row.get("last_score", ""),
             row.get("minute") if row.get("minute") is not None else "",
+            str(row.get("status") or ""),
             1 if row.get("active") else 0,
             now_iso,
             now_iso,
@@ -311,7 +320,7 @@ def get_match_history(conn, match_key, snapshot_limit=500):
     match = conn.execute(
         """
         SELECT id, match_key, event_id, date, time, league,
-               home, away, last_score, minute, active,
+               home, away, last_score, minute, status, active,
                first_seen, last_seen
         FROM matches
         WHERE match_key=?
@@ -385,6 +394,192 @@ def get_match_history(conn, match_key, snapshot_limit=500):
         "match": dict(match),
         "minute_slots": minute_slots,
         "snapshots": snapshots,
+    }
+
+
+
+
+# =========================================================
+# BENZER CANLI MAÇLAR
+# =========================================================
+
+def _parse_score_pair(value):
+    text = str(value or "").strip().replace(":", "-")
+    match = __import__("re").fullmatch(r"(\d+)\s*-\s*(\d+)", text)
+    if not match:
+        return None
+    return int(match.group(1)), int(match.group(2))
+
+
+def _minute_number(value):
+    text = str(value or "").strip()
+    match = __import__("re").fullmatch(r"(\d+)(?:\+(\d+))?", text)
+    if not match:
+        return None
+    return int(match.group(1)) + int(match.group(2) or 0)
+
+
+def _numeric_odds(value):
+    try:
+        number = float(str(value).strip().replace(",", "."))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if number > 0 and number < float("inf") else None
+
+
+def find_similar_live_matches(conn, match_key, minute_key, target_odds,
+                              tolerance=0.05, limit=100):
+    """Aynı dakikadaki oran vektörüne benzeyen tamamlanmış CANORAN maçlarını bul."""
+    import math
+
+    try:
+        tolerance = float(tolerance)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Tolerans sayısal olmalı") from None
+    if not math.isfinite(tolerance) or not 0 <= tolerance <= 0.50:
+        raise ValueError("Tolerans 0 ile 0.50 arasında olmalı")
+
+    minute_key = str(minute_key or "").strip()
+    if _minute_number(minute_key) is None:
+        raise ValueError("Geçerli dakika gerekli")
+
+    target = {
+        str(market): number
+        for market, raw in (target_odds or {}).items()
+        if (number := _numeric_odds(raw)) is not None
+    }
+    if len(target) < 3:
+        return {
+            "minute": minute_key, "tolerance": tolerance, "target_markets": len(target),
+            "matches": [], "summary": {"count": 0, "exact_count": 0, "similar_count": 0},
+            "message": "Karşılaştırma için seçilen dakikada en az 3 geçerli market oranı gerekli.",
+        }
+
+    rows = conn.execute(
+        """
+        SELECT m.id, m.match_key, m.date, m.time, m.league, m.home, m.away,
+               m.last_score, ms.minute_key, ms.sk, ms.odds_json
+        FROM matches m
+        JOIN minute_slots ms ON ms.match_id = m.id
+        WHERE m.status = 'ended'
+          AND m.active = 0
+          AND m.match_key <> ?
+          AND ms.minute_key = ?
+          AND TRIM(COALESCE(m.last_score, '')) <> ''
+        """,
+        (str(match_key), minute_key),
+    ).fetchall()
+
+    candidates = []
+    for row in rows:
+        minute_score = _parse_score_pair(row["sk"])
+        final_score = _parse_score_pair(row["last_score"])
+        if minute_score is None or final_score is None:
+            continue
+        try:
+            historical = json.loads(row["odds_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(historical, dict):
+            continue
+
+        diffs = []
+        for market, target_value in target.items():
+            historical_value = _numeric_odds(historical.get(market))
+            if historical_value is not None:
+                diffs.append((market, abs(historical_value - target_value),
+                              historical_value, target_value))
+
+        coverage = len(diffs) / len(target)
+        minimum_coverage = max(3, math.ceil(len(target) * 0.60))
+        if len(diffs) < minimum_coverage:
+            continue
+        max_diff = max(item[1] for item in diffs)
+        avg_diff = sum(item[1] for item in diffs) / len(diffs)
+        exact = len(diffs) == len(target) and max_diff <= 0.005
+        if not exact and max_diff > tolerance:
+            continue
+
+        minute_total = sum(minute_score)
+        final_total = sum(final_score)
+        goal_after = final_total > minute_total
+        current_minute_number = _minute_number(minute_key)
+        next_goal_minute = None
+        later_rows = conn.execute(
+            """
+            SELECT minute_key, sk FROM minute_slots
+            WHERE match_id=?
+            """,
+            (row["id"],),
+        ).fetchall()
+        later_scores = []
+        for later in later_rows:
+            number = _minute_number(later["minute_key"])
+            score = _parse_score_pair(later["sk"])
+            if number is not None and number > current_minute_number and score is not None:
+                later_scores.append((number, str(later["minute_key"]), sum(score)))
+        for number, display, total_goals in sorted(later_scores):
+            if total_goals > minute_total:
+                next_goal_minute = display
+                break
+
+        next_goal_delta = None
+        if next_goal_minute is not None:
+            next_number = _minute_number(next_goal_minute)
+            next_goal_delta = next_number - current_minute_number
+
+        home_goals, away_goals = final_score
+        outcome = "1" if home_goals > away_goals else ("X" if home_goals == away_goals else "2")
+        candidates.append({
+            "date": row["date"] or "", "time": row["time"] or "",
+            "league": row["league"] or "", "home": row["home"] or "",
+            "away": row["away"] or "", "minute_score": row["sk"] or "",
+            "final_score": row["last_score"] or "", "outcome": outcome,
+            "exact": exact, "matched_markets": len(diffs),
+            "target_markets": len(target), "coverage_pct": round(coverage * 100, 1),
+            "avg_diff": round(avg_diff, 4), "max_diff": round(max_diff, 4),
+            "goal_after_minute": goal_after,
+            "next_goal_minute": next_goal_minute,
+            "next_goal_delta": next_goal_delta,
+        })
+
+    candidates.sort(key=lambda item: (
+        not item["exact"], -item["coverage_pct"], item["avg_diff"],
+        item["date"], item["time"]
+    ))
+    candidates = candidates[:max(1, min(500, int(limit)))]
+
+    outcomes = {"1": 0, "X": 0, "2": 0}
+    goal_after_count = 0
+    next_goal_windows = {5: 0, 10: 0, 15: 0}
+    next_goal_known = 0
+    for item in candidates:
+        outcomes[item["outcome"]] += 1
+        if item["goal_after_minute"]:
+            goal_after_count += 1
+        if item["next_goal_delta"] is not None:
+            next_goal_known += 1
+            for window in next_goal_windows:
+                if 0 < item["next_goal_delta"] <= window:
+                    next_goal_windows[window] += 1
+
+    count = len(candidates)
+    return {
+        "minute": minute_key,
+        "tolerance": tolerance,
+        "target_markets": len(target),
+        "matches": candidates,
+        "summary": {
+            "count": count,
+            "exact_count": sum(1 for item in candidates if item["exact"]),
+            "similar_count": sum(1 for item in candidates if not item["exact"]),
+            "goal_after_count": goal_after_count,
+            "goal_after_pct": round(goal_after_count * 100 / count, 1) if count else 0,
+            "outcomes": outcomes,
+            "next_goal_known": next_goal_known,
+            "next_goal_windows": next_goal_windows,
+        },
+        "message": "" if candidates else "Bu dakika ve oran koşullarında tamamlanmış eşleşme bulunamadı.",
     }
 
 
