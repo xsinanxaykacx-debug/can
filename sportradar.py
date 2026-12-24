@@ -262,7 +262,7 @@ def classify_feed_url(url):
     """Return (feed, provider match id) without retaining signed query tokens."""
     path = urlsplit(str(url or "")).path
     match = re.search(
-        r"/(match_info|match_detailsextended|match_timelinedelta)/(\\d+)(?:/|$)",
+        r"/(match_info|match_detailsextended|match_timelinedelta)/(\d+)(?:/|$)",
         path,
     )
     if not match:
