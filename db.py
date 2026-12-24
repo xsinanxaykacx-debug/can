@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS matches (
     match_key TEXT UNIQUE NOT NULL,
     event_id TEXT,
     sportradar_match_id TEXT,
+    sportradar_metadata_json TEXT NOT NULL DEFAULT '{}',
     date TEXT,
     time TEXT,
     league TEXT,
@@ -109,6 +110,10 @@ def connect(db_path):
         conn.execute("ALTER TABLE matches ADD COLUMN status TEXT DEFAULT ''")
     if "sportradar_match_id" not in columns:
         conn.execute("ALTER TABLE matches ADD COLUMN sportradar_match_id TEXT")
+    if "sportradar_metadata_json" not in columns:
+        conn.execute(
+            "ALTER TABLE matches ADD COLUMN sportradar_metadata_json TEXT NOT NULL DEFAULT '{}'"
+        )
 
     # Eski çift-kaynak mimarisindeki güvenilir linkleri bir defa canonical
     # matches satırına taşı. Eski tabloları/satırları silme; yeni akış bunları
@@ -481,7 +486,8 @@ def get_match_history(conn, match_key, snapshot_limit=500):
     """Bir maçın SQLite dakika slotlarını ve zaman damgalı oran geçmişini döndür."""
     match = conn.execute(
         """
-        SELECT id, match_key, event_id, date, time, league,
+        SELECT id, match_key, event_id, sportradar_match_id,
+               sportradar_metadata_json, date, time, league,
                home, away, last_score, minute, status, active,
                first_seen, last_seen
         FROM matches
@@ -552,10 +558,85 @@ def get_match_history(conn, match_key, snapshot_limit=500):
             "odds": odds,
         })
 
+    match_data = dict(match)
+    try:
+        provider_metadata = json.loads(match_data.get("sportradar_metadata_json") or "{}")
+        if not isinstance(provider_metadata, dict):
+            provider_metadata = {}
+    except (TypeError, ValueError):
+        provider_metadata = {}
+
+    sportradar_data = {
+        "match_id": match_data.get("sportradar_match_id") or "",
+        "metadata": provider_metadata,
+        "stats_snapshots": [],
+        "events": [],
+    }
+    provider_match_id = str(match_data.get("sportradar_match_id") or "").strip()
+    if provider_match_id:
+        tables = {
+            row["name"] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        if "sportradar_stats_snapshots" in tables:
+            stats_rows = conn.execute(
+                """
+                SELECT captured_at, match_minute, period, payload_json
+                FROM sportradar_stats_snapshots
+                WHERE match_id=? ORDER BY id ASC
+                """,
+                (provider_match_id,),
+            ).fetchall()
+            for item in stats_rows:
+                try:
+                    payload = json.loads(item["payload_json"] or "{}")
+                except (TypeError, ValueError):
+                    payload = {}
+                sportradar_data["stats_snapshots"].append({
+                    "captured_at": item["captured_at"],
+                    "minute": item["match_minute"],
+                    "period": item["period"],
+                    "data": payload,
+                })
+        if "sportradar_events" in tables:
+            event_rows = conn.execute(
+                """
+                SELECT event_id, event_type, event_name, event_time,
+                       event_seconds, team, disabled, injury_time,
+                       updated_uts, payload_json, first_seen_at, last_seen_at
+                FROM sportradar_events
+                WHERE match_id=?
+                ORDER BY COALESCE(event_seconds, 2147483647),
+                         COALESCE(event_time, 2147483647), event_id
+                """,
+                (provider_match_id,),
+            ).fetchall()
+            for item in event_rows:
+                try:
+                    payload = json.loads(item["payload_json"] or "{}")
+                except (TypeError, ValueError):
+                    payload = {}
+                sportradar_data["events"].append({
+                    "event_id": item["event_id"],
+                    "type": item["event_type"],
+                    "name": item["event_name"],
+                    "time": item["event_time"],
+                    "seconds": item["event_seconds"],
+                    "team": item["team"],
+                    "disabled": bool(item["disabled"]),
+                    "injury_time": item["injury_time"],
+                    "updated_uts": item["updated_uts"],
+                    "payload": payload,
+                    "first_seen_at": item["first_seen_at"],
+                    "last_seen_at": item["last_seen_at"],
+                })
+
     return {
-        "match": dict(match),
+        "match": match_data,
         "minute_slots": minute_slots,
         "snapshots": snapshots,
+        "sportradar": sportradar_data,
     }
 
 
