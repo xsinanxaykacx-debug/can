@@ -331,14 +331,9 @@ def capture_response(conn, url, http_status, payload, captured_at):
         body_match_id = stats.get("match_id")
         if body_match_id and body_match_id != url_match_id:
             raise ValueError("stats URL ve gövde maç kimlikleri farklı")
-        row = conn.execute(
-            "SELECT period FROM sportradar_matches WHERE match_id=?",
-            (url_match_id,),
-        ).fetchone()
-        period = row["period"] if row else None
         saved = store_stats(
             conn, url_match_id, payload, captured_at,
-            match_minute=None, period=period,
+            match_minute=None, period=None,
         )
         result = {"stats_saved": saved}
     else:
