@@ -468,7 +468,7 @@ def get_match_minute_slot(conn, match_key, minute_key):
 
 
 def find_similar_live_matches(conn, match_key, minute_key, target_odds,
-                              tolerance=0.05, limit=100):
+                              tolerance=0.05, limit=100, market_keys=None):
     """Aynı dakikadaki oran vektörüne benzeyen tamamlanmış CANORAN maçlarını bul."""
     import math
 
@@ -483,16 +483,29 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
     if _minute_number(minute_key) is None:
         raise ValueError("Geçerli dakika gerekli")
 
-    target = {
-        str(market): number
-        for market, raw in (target_odds or {}).items()
-        if (number := _numeric_odds(raw)) is not None
+    allowed_markets = {
+        "MS1", "MSX", "MS2", "KGV", "KGY",
+        "0,5A", "0,5Ü", "1,5A", "1,5Ü",
+        "2,5A", "2,5Ü", "3,5A", "3,5Ü",
     }
-    if len(target) < 3:
+    if market_keys is None:
+        selected_markets = list(allowed_markets)
+    else:
+        selected_markets = list(dict.fromkeys(
+            str(market).strip() for market in market_keys
+            if str(market).strip() in allowed_markets
+        ))
+    target = {
+        market: number
+        for market in selected_markets
+        if (number := _numeric_odds((target_odds or {}).get(market))) is not None
+    }
+    if not target:
         return {
-            "minute": minute_key, "tolerance": tolerance, "target_markets": len(target),
-            "matches": [], "summary": {"count": 0, "exact_count": 0, "similar_count": 0},
-            "message": "Karşılaştırma için seçilen dakikada en az 3 geçerli market oranı gerekli.",
+            "minute": minute_key, "tolerance": tolerance, "target_markets": 0,
+            "selected_markets": selected_markets, "matches": [],
+            "summary": {"count": 0, "exact_count": 0, "similar_count": 0},
+            "message": "Seçilen marketlerde bu dakika için geçerli oran kaydı bulunamadı.",
         }
 
     rows = conn.execute(
@@ -531,7 +544,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
                               historical_value, target_value))
 
         coverage = len(diffs) / len(target)
-        minimum_coverage = max(3, math.ceil(len(target) * 0.60))
+        minimum_coverage = max(1, math.ceil(len(target) * 0.60))
         if len(diffs) < minimum_coverage:
             continue
         max_diff = max(item[1] for item in diffs)
@@ -608,6 +621,7 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         "minute": minute_key,
         "tolerance": tolerance,
         "target_markets": len(target),
+        "selected_markets": list(target.keys()),
         "matches": candidates,
         "summary": {
             "count": count,
