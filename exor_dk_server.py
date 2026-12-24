@@ -414,6 +414,21 @@ tbody tr.has-alarm .c0{
 .detail.open{display:block}
 .detail h4{margin:0 0 8px;font-size:13px}
 .detail .meta{font-size:11.5px;color:var(--mut);margin-bottom:8px;line-height:1.5}
+.detail-tabs{display:flex;gap:6px;margin:8px 0}
+.detail-tabs button{flex:1;justify-content:center;font-size:11px}
+.detail-tabs button.active{background:#1d4ed8;border-color:#3b82f6;color:#fff}
+.similar-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.similar-controls select{width:100%;min-width:0;height:30px;font-size:11px}
+.similar-controls button{grid-column:1/-1;justify-content:center}
+.similar-note{font-size:10.5px;color:var(--mut);line-height:1.5;margin:6px 0}
+.similar-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.similar-stat{background:#0b1019;border:1px solid var(--line);border-radius:7px;padding:7px}
+.similar-stat b{display:block;font-size:15px}
+.similar-stat span{font-size:10px;color:var(--mut)}
+.similar-results{overflow:auto;max-width:100%}
+.similar-results table{min-width:560px}
+.similar-results .exact{color:#34d399}
+.similar-results .approx{color:#fbbf24}
 .detail .market-select{
  width:100%;margin-bottom:8px;height:30px;font-size:12px
 }
@@ -503,6 +518,11 @@ tbody tr.has-alarm .c0{
   <button class="close" onclick="closeDetail()">×</button>
   <h4 id="detailTitle">Maç Detayı</h4>
   <div class="meta" id="detailMeta"></div>
+  <div class="detail-tabs">
+   <button id="detailHistoryTab" class="active" onclick="setDetailTab('history')">DAKİKA GEÇMİŞİ</button>
+   <button id="detailSimilarTab" onclick="setDetailTab('similar')">BENZER MAÇLAR</button>
+  </div>
+  <div id="detailHistoryView">
   <select class="market-select" id="detailMarket" onchange="renderDetail()">
    <option value="MS1">MS1</option>
    <option value="MSX">MSX</option>
@@ -520,6 +540,22 @@ tbody tr.has-alarm .c0{
   </select>
   <div class="spark" id="sparkBox"></div>
   <div id="detailTable"></div>
+  </div>
+  <div id="detailSimilarView" hidden>
+   <div class="similar-note">Yalnızca CANORAN SQLite arşivindeki aynı dakika ve benzer canlı oran kayıtları karşılaştırılır. Tamamlanma durumu doğrulanmış maçlar kullanılır.</div>
+   <div class="similar-controls">
+    <select id="similarMinute" aria-label="Karşılaştırma dakikası"></select>
+    <select id="similarTolerance" aria-label="Oran toleransı">
+     <option value="0.01">±0,01 tolerans</option>
+     <option value="0.03">±0,03 tolerans</option>
+     <option value="0.05" selected>±0,05 tolerans</option>
+     <option value="0.10">±0,10 tolerans</option>
+     <option value="0.20">±0,20 tolerans</option>
+    </select>
+    <button class="btn-csv" id="similarRun" onclick="runSimilarMatches()">BENZER MAÇLARI BUL</button>
+   </div>
+   <div id="similarOutput" class="similar-note">Analiz için dakika seçip arama başlat.</div>
+  </div>
  </div>
 </div>
 
@@ -584,6 +620,11 @@ let DETAIL_HISTORY_KEY = '';
 let DETAIL_HISTORY = null;
 let DETAIL_HISTORY_LOADING = false;
 let DETAIL_HISTORY_ERROR = '';
+let DETAIL_TAB = 'history';
+let DETAIL_SIMILAR = null;
+let DETAIL_SIMILAR_LOADING = false;
+let DETAIL_SIMILAR_ERROR = '';
+let DETAIL_SIMILAR_KEY = '';
 let SSE_SOURCE = null;
 let SSE_RECONNECT_TIMER = null;
 
@@ -943,8 +984,14 @@ tbl.tBodies[0].addEventListener('click',ev=>{
 
 function openDetail(key){
  DETAIL_KEY=key;
+ DETAIL_TAB='history';
+ DETAIL_SIMILAR=null;
+ DETAIL_SIMILAR_LOADING=false;
+ DETAIL_SIMILAR_ERROR='';
+ DETAIL_SIMILAR_KEY='';
  document.querySelector('#detailPanel').classList.add('open');
  renderDetail();
+ setDetailTab('history');
  loadDetailHistory(key);
 }
 function closeDetail(){
@@ -953,7 +1000,72 @@ function closeDetail(){
  DETAIL_HISTORY=null;
  DETAIL_HISTORY_LOADING=false;
  DETAIL_HISTORY_ERROR='';
+ DETAIL_SIMILAR=null;
+ DETAIL_SIMILAR_LOADING=false;
+ DETAIL_SIMILAR_ERROR='';
+ DETAIL_SIMILAR_KEY='';
  document.querySelector('#detailPanel').classList.remove('open');
+}
+function setDetailTab(tab){
+ DETAIL_TAB=tab==='similar'?'similar':'history';
+ document.querySelector('#detailHistoryView').hidden=DETAIL_TAB!=='history';
+ document.querySelector('#detailSimilarView').hidden=DETAIL_TAB!=='similar';
+ document.querySelector('#detailHistoryTab').classList.toggle('active',DETAIL_TAB==='history');
+ document.querySelector('#detailSimilarTab').classList.toggle('active',DETAIL_TAB==='similar');
+ if(DETAIL_TAB==='similar')renderSimilarPanel();
+}
+async function runSimilarMatches(){
+ const key=DETAIL_KEY;
+ const minute=document.querySelector('#similarMinute').value;
+ const tolerance=document.querySelector('#similarTolerance').value;
+ const output=document.querySelector('#similarOutput');
+ if(!key||!minute){output.textContent='Karşılaştırılabilir dakika kaydı bulunamadı.';return;}
+ DETAIL_SIMILAR=null;DETAIL_SIMILAR_ERROR='';DETAIL_SIMILAR_LOADING=true;DETAIL_SIMILAR_KEY=key;
+ renderSimilarPanel();
+ try{
+  const params=new URLSearchParams({key:key,minute:minute,tolerance:tolerance});
+  const response=await fetch('/api/similar-matches?'+params.toString());
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
+  if(DETAIL_KEY!==key)return;
+  DETAIL_SIMILAR=data;
+ }catch(error){
+  if(DETAIL_KEY!==key)return;
+  DETAIL_SIMILAR_ERROR=String(error);
+ }finally{
+  if(DETAIL_KEY===key){DETAIL_SIMILAR_LOADING=false;renderSimilarPanel();}
+ }
+}
+function renderSimilarPanel(){
+ const output=document.querySelector('#similarOutput');
+ if(!output)return;
+ if(DETAIL_SIMILAR_LOADING){output.textContent='CANORAN arşivindeki tamamlanmış maçlar karşılaştırılıyor...';return;}
+ if(DETAIL_SIMILAR_ERROR){output.textContent='Analiz hatası: '+DETAIL_SIMILAR_ERROR;return;}
+ const data=DETAIL_SIMILAR_KEY===DETAIL_KEY?DETAIL_SIMILAR:null;
+ if(!data){output.textContent='Analiz için dakika seçip arama başlat.';return;}
+ const summary=data.summary||{}, outcomes=summary.outcomes||{}, matches=data.matches||[];
+ const pct=summary.goal_after_pct??0;
+ const cards=[
+  ['Eşleşme',summary.count||0],['Tam eşleşme',summary.exact_count||0],
+  ['Yakın eşleşme',summary.similar_count||0],
+  ['Sonraki dakikalarda gol',(summary.goal_after_count||0)+' ('+pct+'%)'],
+  ['MS 1',outcomes['1']||0],['MS X',outcomes.X||0],['MS 2',outcomes['2']||0],
+  ['Sonraki 5 dk gol',((summary.next_goal_windows||{})[5]||0)+'/'+(summary.next_goal_known||0)]
+ ];
+ const stats=cards.map(item=>'<div class="similar-stat"><b>'+esc(item[1])+'</b><span>'+esc(item[0])+'</span></div>').join('');
+ const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
+  '<td>'+esc(item.home)+' - '+esc(item.away)+'</td><td>'+esc(item.minute_score)+'</td>'+
+  '<td>'+esc(item.final_score)+'</td><td>'+esc(item.outcome)+'</td>'+
+  '<td>'+(item.exact?'<span class="exact">Tam</span>':'<span class="approx">Yakın</span>')+'</td>'+
+  '<td>'+esc(item.matched_markets)+'/'+esc(item.target_markets)+'</td>'+
+  '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td></tr>').join('');
+ output.innerHTML='<div class="similar-note">DK'+esc(data.minute)+' · ±'+esc(data.tolerance)+' · '+
+  esc(data.target_markets)+' karşılaştırma marketi. Sonuçlar yalnızca kaydedilmiş verilerden hesaplanır.</div>'+
+  '<div class="similar-summary">'+stats+'</div>'+
+  (data.message?'<div class="similar-note">'+esc(data.message)+'</div>':'')+
+  '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th><th>Seçilen DK skoru</th>'+
+  '<th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>İlk sonraki gol</th></tr></thead>'+
+  '<tbody>'+(rows||'<tr><td colspan="8">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
 }
 
 function _minuteOrder(k){
@@ -1060,17 +1172,29 @@ function renderDetail(){
    const value=s.odds&&s.odds[market]||'';
    return `<tr><td>${esc(s.captured_at||'')}</td><td>${esc(s.minute_key||'')}</td><td>${esc(s.score||'')}</td><td>${esc(value)}</td></tr>`;
   }).join('');
- document.querySelector('#detailTable').innerHTML=`
+ document.querySelector('#detailTable').innerHTML=\`
   <table>
-   <thead><tr><th>DK</th><th>SK</th><th>${esc(market)}</th><th>Saat</th></tr></thead>
-   <tbody>${tableRows||'<tr><td colspan="4" style="color:#8fa0bc">Veri yok</td></tr>'}</tbody>
+   <thead><tr><th>DK</th><th>SK</th><th>\${esc(market)}</th><th>Saat</th></tr></thead>
+   <tbody>\${tableRows||'<tr><td colspan="4" style="color:#8fa0bc">Veri yok</td></tr>'}</tbody>
   </table>
-  <div style="margin:12px 0 6px;color:#8fa0bc;font-size:11px">${esc(archiveStatus)}</div>
+  <div style="margin:12px 0 6px;color:#8fa0bc;font-size:11px">\${esc(archiveStatus)}</div>
   <div style="font-size:12px;font-weight:600;margin:8px 0">SQLite oran snapshot geçmişi (son 50)</div>
   <table>
-   <thead><tr><th>Kaydedilme</th><th>DK</th><th>Skor</th><th>${esc(market)}</th></tr></thead>
-   <tbody>${snapshotRows||'<tr><td colspan="4" style="color:#8fa0bc">Snapshot kaydı yok</td></tr>'}</tbody>
-  </table>`;
+   <thead><tr><th>Kaydedilme</th><th>DK</th><th>Skor</th><th>\${esc(market)}</th></tr></thead>
+   <tbody>\${snapshotRows||'<tr><td colspan="4" style="color:#8fa0bc">Snapshot kaydı yok</td></tr>'}</tbody>
+  </table>\`;
+
+ const minuteSelect=document.querySelector('#similarMinute');
+ const currentMinute=minuteSelect.value;
+ const comparable=keys.filter(k=>{
+  const slot=dk[k]||{};
+  return COLS.slice(1).filter(m=>toNum(slot[m])!==null).length>=3;
+ });
+ minuteSelect.innerHTML=comparable.map(k=>'<option value="'+esc(k)+'">DK'+esc(k)+'</option>').join('')
+  ||'<option value="">Yeterli oran verisi yok</option>';
+ if(comparable.includes(currentMinute))minuteSelect.value=currentMinute;
+ else if(comparable.length)minuteSelect.value=comparable[comparable.length-1];
+ renderSimilarPanel();
 }
 
 function openAlarmModal(){
