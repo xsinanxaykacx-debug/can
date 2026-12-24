@@ -187,7 +187,7 @@ def test_mark_inactive_except(conn):
     row = _sample_row()
     mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
     # Başka bir maç ekle
-    row2 = {**row, "home": "Inter", "away": "Milan"}
+    row2 = {**row, "event_id": "124", "home": "Inter", "away": "Milan"}
     mid2 = db.upsert_match(conn, row2, "2026-12-19T10:00:00")
 
     seen = {f"{row['date']}|{row['time']}|{row['home']}|{row['away']}"}
@@ -279,7 +279,7 @@ def test_stats_summary_empty_db(conn):
 def test_stats_summary_with_data(conn):
     row = _sample_row()
     mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
-    row2 = {**row, "home": "Inter", "away": "Milan", "last_score": "2-2", "league": "Serie A"}
+    row2 = {**row, "event_id": "124", "home": "Inter", "away": "Milan", "last_score": "2-2", "league": "Serie A"}
     db.upsert_match(conn, row2, "2026-12-19T10:00:00")
 
     summary = db.stats_summary(conn)
@@ -434,7 +434,7 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
     db.upsert_minute_slot(conn, target_id, "65", target_slot, "2026-12-19T10:00:00")
 
     completed = {
-        **_sample_row(), "home": "Historical", "away": "Completed",
+        **_sample_row(), "event_id": "124", "home": "Historical", "away": "Completed",
         "last_score": "2-1", "status": "ended", "active": False,
     }
     completed_id = db.upsert_match(conn, completed, "2026-12-19T10:00:00")
@@ -449,7 +449,7 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
     # active=0 + geçerli son skor: eski kayıtlar status alanı boş olsa da
     # tamamlanmış arşiv maçı olarak değerlendirilir.
     inactive_scored = {
-        **_sample_row(), "home": "Unknown", "away": "Status",
+        **_sample_row(), "event_id": "125", "home": "Unknown", "away": "Status",
         "last_score": "0-0", "status": "", "active": False,
     }
     inactive_id = db.upsert_match(conn, inactive_scored, "2026-12-19T10:00:00")
@@ -457,7 +457,7 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
 
     # status=ended tek başına yeterlidir; active=1 olsa da geçmişe alınır.
     ended_active = {
-        **_sample_row(), "home": "Ended", "away": "Still Active",
+        **_sample_row(), "event_id": "126", "home": "Ended", "away": "Still Active",
         "last_score": "1-0", "status": "ended", "active": True,
     }
     ended_active_id = db.upsert_match(conn, ended_active, "2026-12-19T10:00:00")
@@ -465,14 +465,14 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
 
     # active=1 ve ended olmayan maç aday havuzuna girmemeli.
     active_unfinished = {
-        **_sample_row(), "home": "Still", "away": "Live",
+        **_sample_row(), "event_id": "127", "home": "Still", "away": "Live",
         "last_score": "0-0", "status": "", "active": True,
     }
     active_id = db.upsert_match(conn, active_unfinished, "2026-12-19T10:00:00")
     db.upsert_minute_slot(conn, active_id, "65", target_slot, "2026-12-19T10:00:00")
 
     inactive_no_score = {
-        **_sample_row(), "home": "No", "away": "Score",
+        **_sample_row(), "event_id": "128", "home": "No", "away": "Score",
         "last_score": "", "status": "", "active": False,
     }
     no_score_id = db.upsert_match(conn, inactive_no_score, "2026-12-19T10:00:00")
@@ -523,7 +523,7 @@ def test_find_similar_live_matches_uses_manual_minute_range_and_deduplicates(con
     db.upsert_minute_slot(conn, target_id, "53", target_slot, "2026-12-19T10:00:00")
 
     historical = {
-        **_sample_row(), "home": "Range", "away": "Candidate",
+        **_sample_row(), "event_id": "124", "home": "Range", "away": "Candidate",
         "last_score": "2-1", "status": "ended", "active": False,
     }
     historical_id = db.upsert_match(conn, historical, "2026-12-19T10:00:00")
@@ -538,7 +538,7 @@ def test_find_similar_live_matches_uses_manual_minute_range_and_deduplicates(con
     }, "2026-12-19T10:06:00")
 
     mismatched = {
-        **_sample_row(), "home": "Wrong", "away": "Score",
+        **_sample_row(), "event_id": "125", "home": "Wrong", "away": "Score",
         "last_score": "2-0", "status": "ended", "active": False,
     }
     mismatched_id = db.upsert_match(conn, mismatched, "2026-12-19T10:00:00")
@@ -633,6 +633,7 @@ def test_similar_match_probabilities_use_only_filtered_final_scores(conn):
     for index, final_score in enumerate(final_scores):
         historical = {
             **_sample_row(),
+            "event_id": f"hist-{index}",
             "date": f"2026-12-{20 + index}",
             "home": f"Historical{index}",
             "away": "Candidate",
