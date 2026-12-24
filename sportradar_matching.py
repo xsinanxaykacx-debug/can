@@ -26,7 +26,9 @@ def init_schema(conn):
 
 
 def _norm(value):
-    value = unicodedata.normalize("NFKD", str(value or ""))
+    # NFKD does not decompose Turkish dotless ı; normalize it explicitly.
+    value = str(value or "").translate(str.maketrans({"ı": "i", "İ": "i", "ß": "ss", "æ": "ae", "ø": "o", "ł": "l"}))
+    value = unicodedata.normalize("NFKD", value)
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
     value = value.casefold()
     return re.sub(r"[^a-z0-9]+", "", value)
