@@ -1148,24 +1148,42 @@ function renderSimilarPanel(){
    '<div class="similar-probability-heading">Tarihsel sonuç yüzdeleri · '+esc(probabilities.sample_count||0)+' filtrelenmiş maç</div>'+
    '<div class="similar-probabilities">'+probabilityCards+'</div>'+
    '<div class="similar-note">Yüzdeler yalnızca filtrelenen maçların doğrulanmış final skorlarından hesaplanır.</div></div>';
+  const movementLabel=(movement,selectedMarkets)=>{
+   const values=movement&&movement.markets||{};
+   const parts=(selectedMarkets||[]).map(market=>{
+    const item=values[market];
+    if(!item)return '<span>'+esc(market)+': veri yetersiz</span>';
+    const sign=item.delta>0?'+':'';
+    const arrow=item.direction==='up'?'↑':(item.direction==='down'?'↓':'→');
+    return '<span>'+esc(market)+' '+esc(item.from_odds.toFixed(2))+' → '+esc(item.to_odds.toFixed(2))+
+     ' ('+sign+esc(item.pct_change)+'%) '+arrow+' · DK'+esc(item.from_minute)+'–DK'+esc(item.to_minute)+'</span>';
+   });
+   return parts.join(' <span style="color:#718096">|</span> ')||'Seçili market yok';
+  };
+  const targetMovement=result.target_movement||{};
+  const targetMovementBlock='<div class="similar-note"><b>Seçilen maç · Son 5 dakikalık oran hareketi</b><br>'+
+   movementLabel(targetMovement,result.selected_markets)+
+   '<br><small>Hesaplama yalnızca arşivde bulunan gerçek dakika kayıtları arasından yapılır; eksik dakikalar tamamlanmaz.</small></div>';
   const rows=matches.map(item=>'<tr><td>'+esc(item.date)+' '+esc(item.time)+'</td>'+
    '<td>'+esc(item.home)+' - '+esc(item.away)+'</td>'+
    (isRange?'<td>DK'+esc(item.matched_minute)+' ('+(item.minute_diff===0?'aynı dakika':esc(item.minute_diff)+' dk fark')+')</td>':'')+
    '<td>'+esc(item.minute_score)+'</td><td>'+esc(item.final_score)+'</td><td>'+esc(item.outcome)+'</td>'+
    '<td>'+(item.exact?'<span class="exact">Tam</span>':'<span class="approx">Yakın</span>')+'</td>'+
    '<td>'+esc(item.matched_markets)+'/'+esc(item.target_markets)+'</td>'+
-   '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td></tr>').join('');
+   '<td>'+esc(item.next_goal_minute||'Kayıt yok')+'</td>'+
+   '<td>'+movementLabel(item.odds_movement,result.selected_markets)+'</td></tr>').join('');
   const minuteInfo=isRange
    ?'Girilen aralık: DK'+esc(result.min_minute)+'–DK'+esc(result.max_minute)
    :'Tam dakika: DK'+esc(result.minute);
   container.innerHTML='<div class="similar-note">'+minuteInfo+' · Oran toleransı ±'+esc(result.tolerance)+' · '+
    esc(result.target_markets)+' seçili market. Yalnızca CANORAN SQLite arşivi kullanılır.</div>'+
+   targetMovementBlock+
    probabilityBlock+
    '<div class="similar-summary">'+stats+'</div>'+
    (result.message?'<div class="similar-note">'+esc(result.message)+'</div>':'')+
    '<div class="similar-results"><table><thead><tr><th>Tarih</th><th>Maç</th>'+
-   (isRange?'<th>Eşleşen DK</th>':'')+'<th>DK skoru</th><th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>İlk sonraki gol</th></tr></thead>'+
-   '<tbody>'+(rows||'<tr><td colspan="'+(isRange?9:8)+'">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
+   (isRange?'<th>Eşleşen DK</th>':'')+'<th>DK skoru</th><th>Final</th><th>MS</th><th>Eşleşme</th><th>Market</th><th>İlk sonraki gol</th><th>5 dk oran hareketi</th></tr></thead>'+
+   '<tbody>'+(rows||'<tr><td colspan="'+(isRange?10:9)+'">Eşleşen tamamlanmış maç yok.</td></tr>')+'</tbody></table></div>';
  };
  renderResult(output,data.exact,false);
  if(data.range)renderResult(rangeOutput,data.range,true);
