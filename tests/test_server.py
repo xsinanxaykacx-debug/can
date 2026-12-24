@@ -98,13 +98,13 @@ def test_fmt_odd(raw, expected):
 # _seed_minute_slot
 # =========================================================
 
-def test_seed_slot_carries_odds_only_into_unobserved_minute_gaps():
+def test_seed_slot_carries_previous_values_for_unobserved_minute_gaps():
     row = {"dk": {"65": {"SK": "1-0", "MS1": "2,50", "ts": "10:00"}}}
     slot = srv._seed_minute_slot(row, "68", "10:05")
     assert slot["SK"] == "1-0"
-    assert "MS1" not in slot
+    assert slot["MS1"] == "2,50"
     assert slot["ts"] == "10:05"
-    # Boşluk dakikaları dolduruldu: 66, 67; yalnızca bu boşluklar önceki oranı taşır.
+    # Boşluk dakikaları dolduruldu: 66, 67
     assert "66" in row["dk"]
     assert "67" in row["dk"]
     assert row["dk"]["66"]["SK"] == "1-0"
