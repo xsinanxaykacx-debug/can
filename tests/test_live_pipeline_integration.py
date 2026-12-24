@@ -30,6 +30,7 @@ def isolated_pipeline(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "save_hourly_json_backup_locked", lambda: None)
     srv.MATRIX.clear()
     srv.WS_MINUTES.clear()
+    srv.SPORTRADAR_PENDING_INFO.clear()
     srv.ALARMS.clear()
     srv.ALARM_EVENTS.clear()
     monkeypatch.setattr(srv, "POLL_COUNT", 0)
@@ -72,6 +73,32 @@ def test_single_feed_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_pat
     openpyxl = pytest.importorskip("openpyxl")
     paths = isolated_pipeline
 
+    # Sportradar match_info erken gelmiş olsun: payload ayrı maç satırı açmaz,
+    # tek feed canonical maç satırını oluşturunca aynı satıra eklenir.
+    provider_payload = {
+        "doc": [{
+            "data": {
+                "match": {
+                    "_id": "sr-integration-123",
+                    "matchstatus": "live",
+                    "p": "2",
+                    "result": {"home": 1, "away": 0},
+                    "timeinfo": {"played": "5520"},
+                    "teams": {
+                        "home": {"name": "Pipeline Home"},
+                        "away": {"name": "Pipeline Away"},
+                    },
+                },
+                "coverage": {"hasstats": True, "liveodds": True},
+                "country": {"name": "Test"},
+                "tournament": {"name": "Integration League"},
+            }
+        }]
+    }
+    srv.SPORTRADAR_PENDING_INFO["sr-integration-123"] = (
+        provider_payload, "2026-12-23T20:15:01"
+    )
+
     # Tek canlı feed aynı payload içinde event ID, Sportradar ID, dakika ve skoru taşır.
     srv.ingest([_event("integration-123", "90+2", "1-0")], source_label="iddaa")
 
@@ -93,7 +120,13 @@ def test_single_feed_ingest_json_sqlite_xlsx_pipeline(isolated_pipeline, tmp_pat
                FROM matches WHERE event_id=?""",
             ("integration-123",),
         ).fetchone()
-        assert match == (1, "90+2", "1-0", "sr-integration-123")
+        assert match == (1, "92", "1-0", "sr-integration-123")
+        metadata = conn.execute(
+            "SELECT sportradar_metadata_json FROM matches WHERE event_id=?",
+            ("integration-123",),
+        ).fetchone()[0]
+        assert json.loads(metadata)["coverage"]["liveodds"] is True
+        assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
         slot = conn.execute(
             """SELECT minute_display, sk FROM minute_slots
                WHERE match_id=? AND minute_key=?""",
