@@ -331,9 +331,29 @@ def capture_response(conn, url, http_status, payload, captured_at):
         body_match_id = stats.get("match_id")
         if body_match_id and body_match_id != url_match_id:
             raise ValueError("stats URL ve gövde maç kimlikleri farklı")
+        match_minute = None
+        period = None
+        canonical = conn.execute(
+            """
+            SELECT minute, sportradar_metadata_json
+            FROM matches WHERE sportradar_match_id=? LIMIT 1
+            """,
+            (url_match_id,),
+        ).fetchone()
+        if canonical:
+            minute_text = str(canonical["minute"] or "").strip()
+            minute_match = re.fullmatch(r"(\d+)(?:\+(\d+))?", minute_text)
+            if minute_match:
+                match_minute = int(minute_match.group(1)) + int(minute_match.group(2) or 0)
+            try:
+                metadata = json.loads(canonical["sportradar_metadata_json"] or "{}")
+                if isinstance(metadata, dict):
+                    period = _text(metadata.get("period"))
+            except (TypeError, ValueError):
+                pass
         saved = store_stats(
             conn, url_match_id, payload, captured_at,
-            match_minute=None, period=None,
+            match_minute=match_minute, period=period,
         )
         result = {"stats_saved": saved}
     else:
