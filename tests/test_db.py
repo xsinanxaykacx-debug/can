@@ -261,3 +261,32 @@ def test_stats_minute_histogram(conn):
     assert len(hist) == 2
     minute_keys = {h["minute_key"] for h in hist}
     assert minute_keys == {"65", "66"}
+
+def test_get_match_history_returns_minute_slots_and_snapshots(conn):
+    row = _sample_row()
+    mid = db.upsert_match(conn, row, "2026-12-19T10:00:00")
+    for minute_key, slot in row["dk"].items():
+        db.upsert_minute_slot(conn, mid, minute_key, slot, "2026-12-19T10:00:00")
+
+    db.insert_snapshot(
+        conn, mid, "2026-12-19T10:00:00", "65", "1-0",
+        {"MS1": "2,50", "MSX": "3,35"},
+    )
+    db.insert_snapshot(
+        conn, mid, "2026-12-19T10:01:00", "66", "1-0",
+        {"MS1": "2,40", "MSX": "3,40"},
+    )
+
+    history = db.get_match_history(conn, row["date"] + "|" + row["time"] + "|" + row["home"] + "|" + row["away"])
+    assert history is not None
+    assert history["match"]["event_id"] == "123"
+    assert len(history["minute_slots"]) == 2
+    assert history["minute_slots"][0]["minute_key"] == "65"
+    assert history["minute_slots"][0]["odds"]["MS1"] == "2,50"
+    assert len(history["snapshots"]) == 2
+    assert history["snapshots"][0]["captured_at"] == "2026-12-19T10:00:00"
+    assert history["snapshots"][1]["odds"]["MS1"] == "2,40"
+
+
+def test_get_match_history_missing_match_returns_none(conn):
+    assert db.get_match_history(conn, "missing|match|key") is None
