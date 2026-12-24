@@ -151,6 +151,29 @@ def connect(db_path):
         "ON minute_slots(match_id, minute_num)"
     )
 
+    # event_id İddaa tarafındaki kalıcı maç kimliğidir. Aynı maçın
+    # başlama saati/isim yazımı değişse bile yeni matches satırı açılmasını önle.
+    duplicate_event_ids = conn.execute(
+        """
+        SELECT event_id, COUNT(*) AS n
+        FROM matches
+        WHERE event_id IS NOT NULL AND TRIM(event_id) <> ''
+        GROUP BY event_id HAVING COUNT(*) > 1
+        LIMIT 5
+        """
+    ).fetchall()
+    if duplicate_event_ids:
+        print(
+            "[DB UYARI] Eski veride mükerrer event_id var; otomatik silinmedi: "
+            + ", ".join(f"{row['event_id']} ({row['n']})" for row in duplicate_event_ids)
+        )
+    else:
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_matches_event_id_unique "
+            "ON matches(event_id) "
+            "WHERE event_id IS NOT NULL AND TRIM(event_id) <> ''"
+        )
+
     _LOCAL.conn = conn
     _LOCAL.path = db_path
     return conn
@@ -232,22 +255,43 @@ def upsert_match(conn, row, now_iso):
         f"{row.get('home','')}|{row.get('away','')}"
     )
 
-    existing = conn.execute(
-        "SELECT id, first_seen FROM matches WHERE match_key=?",
-        (match_key,),
-    ).fetchone()
+    event_id = str(row.get("event_id") or "").strip()
+    existing = None
+
+    # Önce sağlayıcının değişmeyen event_id kimliğiyle bul. match_key tarih,
+    # saat veya takım yazımı değişince değişebilir; tek başına kimlik değildir.
+    if event_id:
+        existing = conn.execute(
+            "SELECT id, first_seen, match_key FROM matches "
+            "WHERE event_id=? ORDER BY id LIMIT 1",
+            (event_id,),
+        ).fetchone()
+
+    if existing is None:
+        existing = conn.execute(
+            "SELECT id, first_seen, match_key FROM matches WHERE match_key=?",
+            (match_key,),
+        ).fetchone()
 
     if existing:
+        # Yeni match_key başka bir satır tarafından kullanılıyorsa UNIQUE
+        # kısıtını aşmaya çalışma; mevcut event_id satırını koru.
+        key_owner = conn.execute(
+            "SELECT id FROM matches WHERE match_key=? AND id<>? LIMIT 1",
+            (match_key, existing["id"]),
+        ).fetchone()
+        saved_match_key = existing["match_key"] if key_owner else match_key
         conn.execute(
             """
             UPDATE matches SET
-                event_id=?, date=?, time=?, league=?,
+                match_key=?, event_id=?, date=?, time=?, league=?,
                 home=?, away=?, last_score=?, minute=?, status=?,
                 active=?, last_seen=?
             WHERE id=?
             """,
             (
-                row.get("event_id", ""),
+                saved_match_key,
+                event_id or row.get("event_id", ""),
                 row.get("date", ""),
                 row.get("time", ""),
                 row.get("league", ""),
