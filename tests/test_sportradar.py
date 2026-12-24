@@ -34,13 +34,15 @@ def match_info(score_home=0):
                 "p": "2",
                 "result": {"home": score_home, "away": 0},
                 "timeinfo": {"played": "3069", "running": True},
-                "home": {"_id": 1184083, "name": "Karbalaa"},
-                "away": {"_id": 1441765, "name": "Diyala FC"},
+                "teams": {
+                    "home": {"_id": 1184083, "name": "Karbalaa"},
+                    "away": {"_id": 1441765, "name": "Diyala FC"},
+                },
+                "coverage": {"hasstats": True, "liveodds": True, "scoutconnected": True},
             },
             "country": {"name": "Irak"},
             "tournament": {"name": "Stars League"},
             "season": {"name": "Stars League 26/27"},
-            "coverage": {"hasstats": True, "liveodds": True, "scoutconnected": True},
             }
         }]
     }
