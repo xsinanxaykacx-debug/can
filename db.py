@@ -528,8 +528,38 @@ def get_match_minute_slot(conn, match_key, minute_key):
 
 
 def _historical_result_probabilities(candidates):
-    """Filtrelenmiş tarihsel maçların final skorlarından sonuç frekanslarını hesapla."""
+    """Filtrelenmiş tarihsel final skor frekansları ve Wilson %95 güven aralıkları."""
+    import math
+
     count = len(candidates)
+    if count == 0:
+        reliability = {"level": "veri_yok", "label": "Veri yok",
+                       "description": "Güvenilirlik değerlendirilemedi."}
+    elif count < 10:
+        reliability = {"level": "very_low", "label": "Çok sınırlı örneklem",
+                       "description": "Sonuç yüzdeleri çok az tarihsel maça dayanıyor."}
+    elif count < 30:
+        reliability = {"level": "low", "label": "Sınırlı örneklem",
+                       "description": "Sonuç yüzdeleri temkinli yorumlanmalı."}
+    elif count < 100:
+        reliability = {"level": "moderate", "label": "Orta büyüklükte örneklem",
+                       "description": "Belirsizlik sürer; sonuçlar kesin tahmin değildir."}
+    else:
+        reliability = {"level": "larger", "label": "Daha geniş örneklem",
+                       "description": "Örneklem daha geniştir; bu yine de gelecek sonucu garanti etmez."}
+
+    def wilson_interval(successes, total):
+        if total <= 0:
+            return None, None
+        z = 1.959963984540054
+        p = successes / total
+        z2 = z * z
+        denominator = 1 + z2 / total
+        center = (p + z2 / (2 * total)) / denominator
+        margin = (z * math.sqrt((p * (1 - p) / total) +
+                                (z2 / (4 * total * total)))) / denominator
+        return round(max(0.0, (center - margin) * 100), 1), round(min(1.0, (center + margin) * 100), 1)
+
     groups = [
         ("MS", "Maç Sonucu", [
             ("1", "1", lambda h, a, total: h > a),
@@ -563,16 +593,24 @@ def _historical_result_probabilities(candidates):
                 home_goals, away_goals = score
                 if predicate(home_goals, away_goals, home_goals + away_goals):
                     matched += 1
+            low, high = wilson_interval(matched, count)
             values.append({
                 "key": option_key,
                 "label": option_label,
                 "count": matched,
                 "pct": round(matched * 100 / count, 1) if count else None,
+                "ci95_low": low,
+                "ci95_high": high,
             })
         markets.append({"key": key, "label": label, "options": values})
 
-    return {"sample_count": count, "markets": markets}
-
+    return {
+        "sample_count": count,
+        "sample_reliability": reliability,
+        "confidence_level": 95,
+        "interval_method": "Wilson",
+        "markets": markets,
+    }
 
 def _movement_similarity(target_movement, historical_movement, markets):
     """İki maçın seçili marketlerdeki 5 dakikalık oran hareketini puanla."""
