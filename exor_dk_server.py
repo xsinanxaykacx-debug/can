@@ -2437,6 +2437,28 @@ def _find_current_score(obj, inherited_id=None):
     return list(dict.fromkeys(found))
 
 
+def _contains_current_odds(obj):
+    """Identify currentOdds WebSocket frames without assuming their payload schema."""
+    if isinstance(obj, str):
+        try:
+            obj = json.loads(obj)
+        except (ValueError, TypeError):
+            return False
+    if isinstance(obj, list):
+        return any(_contains_current_odds(item) for item in obj)
+    if not isinstance(obj, dict):
+        return False
+
+    for key in ("target", "type", "name", "event", "method"):
+        if str(obj.get(key) or "").strip().lower() == "currentodds":
+            return True
+    return any(
+        _contains_current_odds(value)
+        for value in obj.values()
+        if isinstance(value, (dict, list, str))
+    )
+
+
 def _find_finished_event_ids(obj):
     """Extract explicit terminal status from Iddaa currentScore frames (s=6)."""
     found = set()
@@ -2515,6 +2537,26 @@ def _handle_ws_frame(payload):
 
     records = []
     finished_ids = set()
+    current_odds_frames = [
+        item for item in parsed_items if _contains_current_odds(item)
+    ]
+
+    # Keep raw currentOdds frames until their exact payload schema is verified.
+    # This is diagnostic capture only; it does not alter live odds or analysis.
+    if current_odds_frames:
+        captured_at = datetime.now().isoformat(timespec="seconds")
+        try:
+            with LOCK:
+                _rotate_ws_log_if_needed()
+                with open(WS_LOG_PATH, "a", encoding="utf-8") as f:
+                    for frame in current_odds_frames:
+                        f.write(json.dumps({
+                            "captured_at": captured_at,
+                            "kind": "currentOdds",
+                            "raw": json.dumps(frame, ensure_ascii=False)[:20000],
+                        }, ensure_ascii=False) + "\\n")
+        except Exception as exc:
+            print(f"[WS ODDS LOG HATA] {exc}")
 
     for item in parsed_items:
         records.extend(_find_current_score(item))
