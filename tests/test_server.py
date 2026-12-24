@@ -802,7 +802,9 @@ def test_bot_ex_auto_analysis_runs_all_markets_tolerances_and_minute_ranges():
     assert "markets:BOTEX_AUTO_MARKETS.join('|')" in source
     assert "for(const mode of ['exact','range'])" in source
     assert 'match(/^(\\\\d+)(?:\\\\+(\\\\d+))?$/.test' not in source
-    assert 'tolerance=tolerance_raw, limit=500, market_keys=market_keys,' in source
+    assert 'tolerance=tolerance_raw, limit=result_limit, market_keys=market_keys,' in source
+    assert "markets:BOTEX_AUTO_MARKETS.join('|'),limit:'0'" in source
+    assert 'limit 0 (tümü) veya 1–500 arasında olmalı.' in source
     assert "fetch('/api/similar-matches?'+params.toString())" in source
 
 
