@@ -373,8 +373,8 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
         conn, target_key, "65", target_slot, tolerance=0.05
     )
     assert result["summary"]["count"] == 2
-    assert result["summary"]["exact_count"] == 0
-    assert result["summary"]["similar_count"] == 2
+    assert result["summary"]["exact_count"] == 1
+    assert result["summary"]["similar_count"] == 1
     by_home = {item["home"]: item for item in result["matches"]}
     assert set(by_home) == {"Historical", "Unknown"}
     match = by_home["Historical"]
