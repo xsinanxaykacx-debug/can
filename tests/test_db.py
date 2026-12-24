@@ -370,7 +370,8 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
 
     target_key = target["date"] + "|" + target["time"] + "|" + target["home"] + "|" + target["away"]
     result = db.find_similar_live_matches(
-        conn, target_key, "65", target_slot, tolerance=0.05
+        conn, target_key, "65", target_slot, tolerance=0.05,
+        target_score=target_slot["SK"],
     )
     assert result["summary"]["count"] == 2
     assert result["summary"]["exact_count"] == 1
@@ -388,7 +389,7 @@ def test_find_similar_live_matches_includes_inactive_scored_matches(conn):
 def test_find_similar_live_matches_accepts_user_selected_market_count_and_bad_tolerance(conn):
     result = db.find_similar_live_matches(
         conn, "some-key", "65", {"MS1": "2,00", "MSX": "3,00"},
-        tolerance=0.05, market_keys=["MS1", "MSX"],
+        tolerance=0.05, market_keys=["MS1", "MSX"], target_score="0-0",
     )
     assert result["matches"] == []
     assert result["target_markets"] == 2
@@ -397,7 +398,7 @@ def test_find_similar_live_matches_accepts_user_selected_market_count_and_bad_to
         db.find_similar_live_matches(
             conn, "some-key", "65",
             {"MS1": "2,00", "MSX": "3,00", "MS2": "4,00"},
-            tolerance=1.0,
+            tolerance=1.0, target_score="0-0",
         )
 
 
@@ -426,16 +427,28 @@ def test_find_similar_live_matches_uses_manual_minute_range_and_deduplicates(con
         "SK": "1-0", "MS1": "2.20",
     }, "2026-12-19T10:06:00")
 
+    mismatched = {
+        **_sample_row(), "home": "Wrong", "away": "Score",
+        "last_score": "2-0", "status": "ended", "active": False,
+    }
+    mismatched_id = db.upsert_match(conn, mismatched, "2026-12-19T10:00:00")
+    db.upsert_minute_slot(conn, mismatched_id, "52", {
+        "SK": "1-0", "MS1": "2.50",
+    }, "2026-12-19T10:02:00")
+
     target_key = target["date"] + "|" + target["time"] + "|" + target["home"] + "|" + target["away"]
     result = db.find_similar_live_matches(
         conn, target_key, "53", target_slot, tolerance=0.05,
         market_keys=["MS1"], min_minute=50, max_minute=55,
+        target_score=target_slot["SK"],
     )
 
     assert result["min_minute"] == 50
     assert result["max_minute"] == 55
     assert result["summary"]["count"] == 1
+    assert [item["home"] for item in result["matches"]] == ["Range"]
     match = result["matches"][0]
+    assert match["minute_score"] == "0-0"
     assert match["matched_minute"] == "54"
     assert match["minute_diff"] == 1
     assert match["next_goal_minute"] == "56"
@@ -447,6 +460,7 @@ def test_find_similar_live_matches_rejects_invalid_manual_minute_range(conn):
         db.find_similar_live_matches(
             conn, "some-key", "53", {"MS1": "2.50"},
             market_keys=["MS1"], min_minute=56, max_minute=50,
+            target_score="0-0",
         )
 
 
