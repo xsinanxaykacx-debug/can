@@ -289,7 +289,7 @@ def upsert_match(conn, row, now_iso):
     # saat veya takım yazımı değişince değişebilir; tek başına kimlik değildir.
     if event_id:
         existing = conn.execute(
-            "SELECT id, first_seen, match_key FROM matches "
+            "SELECT id, first_seen, match_key, event_id, sportradar_match_id FROM matches "
             "WHERE event_id=? ORDER BY id LIMIT 1",
             (event_id,),
         ).fetchone()
@@ -303,7 +303,7 @@ def upsert_match(conn, row, now_iso):
 
     if existing is None:
         existing = conn.execute(
-            "SELECT id, first_seen, match_key FROM matches WHERE match_key=?",
+            "SELECT id, first_seen, match_key, event_id, sportradar_match_id FROM matches WHERE match_key=?",
             (match_key,),
         ).fetchone()
 
@@ -325,8 +325,8 @@ def upsert_match(conn, row, now_iso):
             """,
             (
                 saved_match_key,
-                event_id or row.get("event_id", ""),
-                sportradar_match_id or row.get("sportradar_match_id", ""),
+                event_id or row.get("event_id") or existing["event_id"] or "",
+                sportradar_match_id or row.get("sportradar_match_id") or existing["sportradar_match_id"] or "",
                 row.get("date", ""),
                 row.get("time", ""),
                 row.get("league", ""),
