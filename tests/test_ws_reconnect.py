@@ -8,7 +8,7 @@ def test_ws_retry_delay_uses_bounded_exponential_backoff():
     ]
 
 
-def test_websocket_capture_retries_after_startup_failure(monkeypatch):
+def test_sportradar_response_capture_retries_after_startup_failure(monkeypatch):
     class StopSignal:
         def __init__(self):
             self.stopped = False
@@ -78,7 +78,7 @@ def test_websocket_capture_retries_after_startup_failure(monkeypatch):
 
     monkeypatch.setattr(srv, "sync_playwright", lambda: PlaywrightManager(), raising=False)
 
-    srv.websocket_capture_loop()
+    srv.sportradar_capture_loop()
 
     assert chromium.launches == 2
     assert stop.stopped is True
