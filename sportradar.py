@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS sportradar_stats_snapshots (
     match_minute INTEGER,
     period TEXT,
     payload_hash TEXT NOT NULL,
-    payload_json TEXT NOT NULL,
+    payload_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sr_stats_match_time
     ON sportradar_stats_snapshots(match_id, captured_at);
