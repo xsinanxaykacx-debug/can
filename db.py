@@ -301,7 +301,7 @@ def upsert_match(conn, row, now_iso):
 
     if existing is None and sportradar_match_id:
         existing = conn.execute(
-            "SELECT id, first_seen, match_key FROM matches "
+            "SELECT id, first_seen, match_key, event_id, sportradar_match_id FROM matches "
             "WHERE sportradar_match_id=? ORDER BY id LIMIT 1",
             (sportradar_match_id,),
         ).fetchone()
