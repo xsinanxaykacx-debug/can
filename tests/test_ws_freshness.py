@@ -94,7 +94,7 @@ def test_ingest_uses_rest_minute_when_websocket_cache_is_stale(isolated_ws_state
     assert row["minute"] == "65"
 
 
-def test_ingest_prefers_fresh_websocket_minute(isolated_ws_state):
+def test_ingest_uses_single_feed_minute_even_if_legacy_ws_cache_has_value(isolated_ws_state):
     now = datetime.now()
     srv.WS_MINUTES["ws-101"] = {
         "minute": "72",
@@ -104,7 +104,8 @@ def test_ingest_prefers_fresh_websocket_minute(isolated_ws_state):
     srv.ingest([_event()], source_label="url")
 
     row = next(iter(srv.MATRIX.values()))
-    assert row["minute"] == "72"
+    assert row["minute"] == "65"
+    assert row["minute_source"] == "rest"
 
 
 def test_current_score_frame_reactivates_known_match_after_rest_misses(
