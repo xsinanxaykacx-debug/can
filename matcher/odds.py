@@ -545,9 +545,6 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         )
         candidate = {
             "match_id": row["id"],
-            "minute_context": compare_adjacent_minute_odds(
-                conn, row["id"], row["minute_key"], list(target.keys())
-            ),
             "odds_movement": historical_movement,
             "odds_similarity_score": round(odds_similarity_score, 1),
             "movement_similarity_score": movement_similarity_score,
