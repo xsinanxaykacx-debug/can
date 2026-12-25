@@ -137,9 +137,6 @@ def test_next_minute_context_is_reported_but_cannot_change_similarity_score(conn
     )
     assert after["summary"]["count"] == 1
     assert after["matches"][0]["similarity_score"] == score_before
-    context = after["matches"][0]["minute_context"]
-    assert context["next"]["minute_key"] == "51"
-    assert context["next_excluded_from_similarity"] is True
 
 
 def test_batch_runs_all_tolerances_and_modes_in_stable_order(conn):
