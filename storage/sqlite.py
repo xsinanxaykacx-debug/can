@@ -93,7 +93,69 @@ CREATE INDEX IF NOT EXISTS idx_slots_match ON minute_slots(match_id);
 CREATE INDEX IF NOT EXISTS idx_slots_minute ON minute_slots(minute_key);
 CREATE INDEX IF NOT EXISTS idx_snapshots_match ON odds_snapshots(match_id);
 CREATE INDEX IF NOT EXISTS idx_snapshots_captured ON odds_snapshots(captured_at);
+CREATE INDEX IF NOT EXISTS idx_snapshots_match_captured_id
+    ON odds_snapshots(match_id, captured_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_alarms_fired_at ON alarms_fired(fired_at);
+
+-- Legacy duplicate provider IDs may already exist. These triggers prevent
+-- introducing new duplicates without deleting or rewriting legacy records.
+CREATE TRIGGER IF NOT EXISTS trg_matches_event_id_unique_insert
+BEFORE INSERT ON matches
+WHEN NEW.event_id IS NOT NULL AND TRIM(NEW.event_id) <> ''
+ AND EXISTS (SELECT 1 FROM matches WHERE event_id = NEW.event_id)
+BEGIN
+    SELECT RAISE(ABORT, 'duplicate matches.event_id');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_matches_event_id_unique_update
+BEFORE UPDATE OF event_id ON matches
+WHEN NEW.event_id IS NOT NULL AND TRIM(NEW.event_id) <> ''
+ AND EXISTS (
+     SELECT 1 FROM matches
+     WHERE event_id = NEW.event_id AND id <> OLD.id
+ )
+BEGIN
+    SELECT RAISE(ABORT, 'duplicate matches.event_id');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_matches_sportradar_id_unique_insert
+BEFORE INSERT ON matches
+WHEN NEW.sportradar_match_id IS NOT NULL
+ AND TRIM(NEW.sportradar_match_id) <> ''
+ AND EXISTS (
+     SELECT 1 FROM matches
+     WHERE sportradar_match_id = NEW.sportradar_match_id
+ )
+BEGIN
+    SELECT RAISE(ABORT, 'duplicate matches.sportradar_match_id');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_matches_sportradar_id_unique_update
+BEFORE UPDATE OF sportradar_match_id ON matches
+WHEN NEW.sportradar_match_id IS NOT NULL
+ AND TRIM(NEW.sportradar_match_id) <> ''
+ AND EXISTS (
+     SELECT 1 FROM matches
+     WHERE sportradar_match_id = NEW.sportradar_match_id
+       AND id <> OLD.id
+ )
+BEGIN
+    SELECT RAISE(ABORT, 'duplicate matches.sportradar_match_id');
+END;
+
+-- Historical match and minute rows are append/update-only. Snapshot retention
+-- is the sole supported deletion path and never touches these tables.
+CREATE TRIGGER IF NOT EXISTS trg_matches_prevent_delete
+BEFORE DELETE ON matches
+BEGIN
+    SELECT RAISE(ABORT, 'matches history is permanent');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_minute_slots_prevent_delete
+BEFORE DELETE ON minute_slots
+BEGIN
+    SELECT RAISE(ABORT, 'minute_slots history is permanent');
+END;
 """
 
 
@@ -665,11 +727,31 @@ def get_match_history(conn, match_key, snapshot_limit=500):
 
 
 # =========================================================
-def cleanup_old_snapshots(conn, retention_days=7):
-    """N günden eski odds_snapshots kayıtlarını sil."""
+def cleanup_old_snapshots(conn, retention_days=7, now=None):
+    """Yalnızca retention süresini aşan odds_snapshots kayıtlarını sil.
+
+    matches ve minute_slots tablolarına bu fonksiyondan hiçbir zaman DELETE
+    uygulanmaz. now parametresi deterministik testler için kullanılabilir.
+    """
     from datetime import datetime, timedelta
-    cutoff = (datetime.now() - timedelta(days=retention_days)).isoformat(timespec="seconds")
-    cur = conn.execute("DELETE FROM odds_snapshots WHERE captured_at < ?", (cutoff,))
+
+    if isinstance(retention_days, bool):
+        raise ValueError("retention_days pozitif bir tam sayı olmalı")
+    try:
+        retention_days = int(retention_days)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("retention_days pozitif bir tam sayı olmalı") from exc
+    if retention_days < 1:
+        raise ValueError("retention_days en az 1 olmalı")
+
+    reference_time = now if now is not None else datetime.now()
+    if not isinstance(reference_time, datetime):
+        raise TypeError("now datetime olmalı")
+    cutoff = (reference_time - timedelta(days=retention_days)).isoformat(timespec="seconds")
+    cur = conn.execute(
+        "DELETE FROM odds_snapshots WHERE captured_at < ?",
+        (cutoff,),
+    )
     return cur.rowcount
 
 
