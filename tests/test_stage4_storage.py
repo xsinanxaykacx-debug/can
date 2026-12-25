@@ -72,6 +72,38 @@ def test_provider_identity_unique_constraints_reject_raw_duplicate_insert(conn, 
     assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
 
 
+def test_legacy_duplicate_provider_ids_are_preserved_but_new_duplicates_blocked(conn):
+    storage_db.upsert_match(conn, _match(), "2026-12-25T12:00:00")
+    conn.execute("DROP INDEX idx_matches_event_id_unique")
+    conn.execute("DROP TRIGGER trg_matches_event_id_unique_insert")
+    conn.execute(
+        """INSERT INTO matches(match_key, event_id, date, time, home, away)
+           VALUES(?, ?, ?, ?, ?, ?)""",
+        ("2026-12-25|12:01|Legacy|Away", "event-1",
+         "2026-12-25", "12:01", "Legacy", "Away"),
+    )
+
+    storage_db.close_all()
+    reopened = storage_db.connect(str(conn.execute("PRAGMA database_list").fetchone()[2]))
+    try:
+        assert reopened.execute(
+            "SELECT COUNT(*) FROM matches WHERE event_id='event-1'"
+        ).fetchone()[0] == 2
+        assert reopened.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' "
+            "AND name='idx_matches_event_id_unique'"
+        ).fetchone()[0] == 0
+        with pytest.raises(sqlite3.IntegrityError, match="duplicate matches.event_id"):
+            reopened.execute(
+                """INSERT INTO matches(match_key, event_id, date, time, home, away)
+                   VALUES(?, ?, ?, ?, ?, ?)""",
+                ("2026-12-25|12:02|New|Away", "event-1",
+                 "2026-12-25", "12:02", "New", "Away"),
+            )
+    finally:
+        storage_db.close_all()
+
+
 def test_minute_upsert_preserves_one_complete_slot_per_minute(conn):
     match_id = storage_db.upsert_match(conn, _match(), "2026-12-25T12:00:00")
     storage_db.upsert_minute_slot(
