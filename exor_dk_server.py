@@ -3,6 +3,7 @@ from collections import deque
 import json
 import math
 import os
+import random
 import re
 import threading
 import time
@@ -215,7 +216,7 @@ def fmt_odd(v):
 
     try:
         n = float(str(v).replace(",", "."))
-        return f"{n:.2f}".replace(".", ",") if n >= 1 else ""
+        return f"{n:.2f}".replace(".", ",") if math.isfinite(n) and 1 <= n <= 100000 else ""
     except (ValueError, TypeError):
         return ""
 
@@ -1157,10 +1158,12 @@ def _handle_ws_frame(payload):
             )
 
 
-def _ws_retry_delay(failures):
-    """Exponential reconnect backoff, capped to keep recovery responsive."""
+def _ws_retry_delay(failures, random_value=None):
+    """Capped exponential reconnect backoff with full jitter."""
     failures = max(1, int(failures))
-    return min(2 ** (failures - 1), 30)
+    ceiling = min(2 ** (failures - 1), 30)
+    jitter = random.random() if random_value is None else float(random_value())
+    return max(0.0, min(1.0, jitter)) * ceiling
 
 
 def sportradar_capture_loop():
