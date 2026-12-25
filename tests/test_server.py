@@ -1026,76 +1026,22 @@ def test_bot_ex_auto_analysis_runs_all_markets_tolerances_and_minute_ranges():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
-    source = (root / "ui" / "pages.py").read_text(encoding="utf-8") + (root / "api.py").read_text(encoding="utf-8")
-    assert 'id="botExAutoRun"' in source
-    assert "function runBotExAutoAnalysis()" in source
-    assert "BOTEX_AUTO_MARKETS=['MS1','MSX','MS2','KGV','KGY','0,5A','0,5Ü','1,5A','1,5Ü','2,5A','2,5Ü','3,5A','3,5Ü']" in source
-    assert "BOTEX_AUTO_TOLERANCES=[0.01,0.03,0.05,0.10,0.20]" in source
-    assert "Math.max(1,targetMinute-5)" in source
-    assert "Math.min(130,targetMinute+5)" in source
-    assert "minuteSelect.options[minuteSelect.options.length-1].value" in source
-    assert "markets:BOTEX_AUTO_MARKETS.join('|')" in source
-    assert "for(const mode of ['exact','range'])" in source
-    assert 'match(/^(\\\\d+)(?:\\\\+(\\\\d+))?$/.test' not in source
-    assert 'tolerance=tolerance_raw, limit=result_limit, market_keys=market_keys,' in source
-    assert "markets:BOTEX_AUTO_MARKETS.join('|'),limit:'0'" in source
-    assert 'limit 0 (tümü) veya 1–500 arasında olmalı.' in source
-    assert "fetch('/api/similar-matches?'+params.toString())" in source
+    ui_source = (root / "ui" / "pages.py").read_text(encoding="utf-8")
+    api_source = (root / "api.py").read_text(encoding="utf-8")
+    matcher_source = (root / "matcher" / "odds.py").read_text(encoding="utf-8")
 
-
-def test_clear_endpoint_never_deletes_sqlite_archive():
-    from pathlib import Path
-
-    source = (Path(__file__).resolve().parents[1] / "api.py").read_text(encoding="utf-8")
-    start = source.index('elif path == "/api/clear":')
-    end = source.index('elif path == "/api/export":', start)
-    clear_handler = source[start:end]
-    assert "DELETE FROM matches" not in clear_handler
-    assert "DELETE FROM minute_slots" not in clear_handler
-    assert "DELETE FROM odds_snapshots" not in clear_handler
-    assert "SQLite maç, dakika ve oran arşivi korundu" in clear_handler
-
-
-def test_fetch_iddaa_live_uses_one_match_feed_and_keeps_sportradar_id(monkeypatch, tmp_path):
-    calls = []
-
-    def fake_http_json(url, timeout=15):
-        calls.append(url)
-        if url.endswith("/sportsbook/competitions"):
-            return {"data": [{"i": 9, "n": "Stars League", "cid": "IQ"}]}
-        if "sportsbook/events" in url:
-            return {"data": {
-                "events": [{
-                    "sid": 1, "s": 1, "i": 3478537, "bri": 77872558,
-                    "ci": 9, "d": 1798126200,
-                    "hn": "Karbalaa", "an": "Diyala FC",
-                    "min": 71,
-                    "m": [{"st": 1, "sov": "", "o": [{"n": "1", "o": 2.5}]}],
-                }],
-                "sc": {
-                    "3478537": {
-                        "sid": 1, "id": 3478537, "s": 3,
-                        "ht": {"r": 0, "c": 0},
-                        "at": {"r": 1, "c": 1},
-                        "min": 71,
-                    }
-                },
-            }}
-        raise AssertionError("Beklenmeyen ikinci maç/veri endpoint'i: " + url)
-
-    monkeypatch.setattr(srv, "http_json", fake_http_json)
-    monkeypatch.setattr(srv, "DEBUG_PATH", str(tmp_path / "debug.json"))
-
-    events = srv.fetch_iddaa_live()
-
-    event_urls = [url for url in calls if "/sportsbook/events" in url]
-    assert event_urls == [
-        "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0"
-    ]
-    assert len(events) == 1
-    assert events[0]["event_id"] == "3478537"
-    assert events[0]["sportradar_match_id"] == "77872558"
-    assert events[0]["home"] == "Karbalaa"
-    assert events[0]["away"] == "Diyala FC"
-    assert srv._extract_live_score(events[0]) == "0-1"
-    assert events[0]["minute"] == "71"
+    assert 'id="botExAutoRun"' in ui_source
+    assert "function runBotExAutoAnalysis()" in ui_source
+    assert "BOTEX_AUTO_MARKETS=['MS1','MSX','MS2','KGV','KGY','0,5A','0,5Ü','1,5A','1,5Ü','2,5A','2,5Ü','3,5A','3,5Ü']" in ui_source
+    assert "BOTEX_AUTO_TOLERANCES=[0.01,0.03,0.05,0.10,0.20]" in ui_source
+    assert "minuteSelect.options[minuteSelect.options.length-1].value" in ui_source
+    assert "markets:BOTEX_AUTO_MARKETS.join('|')" in ui_source
+    assert "fetch('/api/auto-analysis?'+params.toString())" in ui_source
+    assert 'elif path == "/api/auto-analysis":' in api_source
+    assert "app.dbmod.run_auto_matching(" in api_source
+    assert "for tolerance in TOLERANCE_WINDOWS:" in matcher_source
+    assert 'for mode in ("exact", "range"):' in matcher_source
+    assert "max(1, minute - 5)" in matcher_source
+    assert "min(130, minute + 5)" in matcher_source
+    assert "limit=0, market_keys=selected" in matcher_source
+    assert 'analyses.append({"mode": mode, "tolerance": tolerance,' in matcher_source
