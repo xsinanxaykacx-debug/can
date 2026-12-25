@@ -40,9 +40,9 @@ def test_match_upsert_is_idempotent_for_provider_and_match_key(conn):
 
     assert second_id == first_id
     assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
-    assert conn.execute(
+    assert tuple(conn.execute(
         "SELECT minute, last_score FROM matches WHERE id=?", (first_id,)
-    ).fetchone() == ("13", "1-0")
+    ).fetchone()) == ("13", "1-0")
 
 
 @pytest.mark.parametrize(
@@ -55,7 +55,19 @@ def test_provider_identity_unique_constraints_reject_raw_duplicate_insert(conn, 
     duplicate[column] = value
 
     with pytest.raises(sqlite3.IntegrityError):
-        storage_db.upsert_match(conn, duplicate, "2026-12-25T12:02:00")
+        conn.execute(
+            "INSERT INTO matches(match_key, event_id, sportradar_match_id, date, time, home, away) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?)",
+            (
+                "2026-12-25|12:02|Other|Away",
+                duplicate["event_id"],
+                duplicate["sportradar_match_id"],
+                duplicate["date"],
+                duplicate["time"],
+                duplicate["home"],
+                duplicate["away"],
+            ),
+        )
 
     assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 1
 
