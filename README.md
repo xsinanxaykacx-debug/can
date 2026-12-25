@@ -6,7 +6,7 @@ historical similarity analysis, alarm evaluation and HTTP UI.
 ## Runtime boundaries
 
 - `exor_dk_server.py`: application state, canonical match ingestion and process entrypoint.
-- `ingestion/pipeline.py`: one stop-aware polling worker and one dispatch path into `ingest()`.
+- `ingestion/pipeline.py`: one stop-aware polling worker, canonical IDDAA dispatch and supplementary provider-response ingress.
 - `ingestion/sportradar.py`: Sportradar Gismo normalization and supplementary stats/timeline persistence.
 - `storage/sqlite.py`: SQLite schema, migrations and repository writes. `db.py` remains a compatibility import.
 - `matcher/odds.py`: historical match similarity and odds movement algorithms.
