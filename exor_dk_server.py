@@ -1498,7 +1498,10 @@ def fetch_iddaa_live(custom_url=""):
         "non_object": 0,
         "missing_id": 0,
         "filtered_non_football": 0,
+        "filtered_not_live": 0,
+        "live_flag_missing": 0,
         "sid_missing": 0,
+        "il_values": {},
         "s_values": {},
         "sid_values": {},
         "rejected_samples": [],
@@ -1533,14 +1536,50 @@ def fetch_iddaa_live(custom_url=""):
 
                 sid_raw = event.get("sid")
                 s_raw = event.get("s")
+                il_raw = event.get("il")
                 sid_label = str(sid_raw) if sid_raw is not None else "<missing>"
                 s_label = str(s_raw) if s_raw is not None else "<missing>"
+                il_label = str(il_raw) if il_raw is not None else "<missing>"
                 diagnostics["sid_values"][sid_label] = (
                     diagnostics["sid_values"].get(sid_label, 0) + 1
                 )
                 diagnostics["s_values"][s_label] = (
                     diagnostics["s_values"].get(s_label, 0) + 1
                 )
+                diagnostics["il_values"][il_label] = (
+                    diagnostics["il_values"].get(il_label, 0) + 1
+                )
+
+                # İddaa event feed'i maç önü ve canlı kayıtları birlikte
+                # döndürebilir. "il" alanı canlı/in-play göstergesidir.
+                # Canlı olduğu pozitif doğrulanmayan kaydı canlıya ekleme.
+                if isinstance(il_raw, bool):
+                    is_live = il_raw
+                elif isinstance(il_raw, (int, float)):
+                    is_live = il_raw == 1
+                elif isinstance(il_raw, str):
+                    is_live = il_raw.strip().casefold() in {
+                        "1", "true", "yes", "live", "inplay", "in-play"
+                    }
+                else:
+                    is_live = False
+
+                if not is_live:
+                    diagnostics["filtered_not_live"] += 1
+                    if il_raw is None:
+                        diagnostics["live_flag_missing"] += 1
+                    if len(diagnostics["rejected_samples"]) < 20:
+                        diagnostics["rejected_samples"].append({
+                            "reason": "not_confirmed_live",
+                            "id": event.get("i") or event.get("id"),
+                            "il": il_raw,
+                            "s": s_raw,
+                            "sid": sid_raw,
+                            "home": event.get("hn"),
+                            "away": event.get("an"),
+                            "keys": sorted(str(k) for k in event.keys())[:50],
+                        })
+                    continue
 
                 # sid alanı varsa futbol dışı kayıtları ele; alan yoksa
                 # kaydı kaybetme ve şema farkını tanılama dosyasına yaz.
@@ -1680,9 +1719,12 @@ def fetch_iddaa_live(custom_url=""):
         f"benzersiz={diagnostics['unique_events']} "
         f"kabul={diagnostics['accepted']} "
         f"futbol_disi={diagnostics['filtered_non_football']} "
+        f"canli_disi={diagnostics['filtered_not_live']} "
+        f"il_yok={diagnostics['live_flag_missing']} "
         f"sid_yok={diagnostics['sid_missing']} "
         f"id_yok={diagnostics['missing_id']} "
-        f"sid={diagnostics['sid_values']} s={diagnostics['s_values']}"
+        f"il={diagnostics['il_values']} sid={diagnostics['sid_values']} "
+        f"s={diagnostics['s_values']}"
     )
 
     # Başarısız/eksik feed sonucu mevcut maçları pasif işaretlememeli.
