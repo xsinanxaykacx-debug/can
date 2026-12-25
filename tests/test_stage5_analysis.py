@@ -10,6 +10,8 @@ from matcher.odds import (
     _within_tolerance,
     compare_adjacent_minute_odds,
     find_similar_live_matches,
+    _historical_result_probabilities,
+    _next_goal_window_statistics,
     run_auto_matching,
     wilson_interval,
 )
@@ -168,3 +170,37 @@ def test_batch_exact_mode_is_same_minute_and_range_mode_is_bounded_plus_minus_fi
     exact, ranged = result["analyses"][:2]
     assert (exact["min_minute"], exact["max_minute"]) == (50, 50)
     assert (ranged["min_minute"], ranged["max_minute"]) == (45, 55)
+
+
+
+def test_final_result_probabilities_use_completed_scores_and_wilson_intervals():
+    result = _historical_result_probabilities([
+        {"final_score": "2-1"},
+        {"final_score": "1-1"},
+        {"final_score": "0-2"},
+        {"final_score": "1-0"},
+    ])
+    assert result["sample_count"] == 4
+    markets = {group["key"]: group for group in result["markets"]}
+    ms = {item["key"]: item for item in markets["MS"]["options"]}
+    assert (ms["1"]["count"], ms["X"]["count"], ms["2"]["count"]) == (2, 1, 1)
+    assert ms["1"]["pct"] == 50.0
+    assert ms["1"]["ci95_low"] is not None
+    assert ms["1"]["ci95_high"] is not None
+
+
+def test_next_goal_windows_use_only_fully_observed_denominators():
+    result = _next_goal_window_statistics([
+        {"next_goal_observation": "goal_recorded", "next_goal_delta": 3,
+         "next_goal_observed_through": 15},
+        {"next_goal_observation": "goal_recorded", "next_goal_delta": 8,
+         "next_goal_observed_through": 15},
+        {"next_goal_observation": "no_goal", "next_goal_delta": None,
+         "next_goal_observed_through": 15},
+        {"next_goal_observation": "goal_recorded", "next_goal_delta": 12,
+         "next_goal_observed_through": 10},
+    ])
+    assert (result[5]["goal_count"], result[5]["sample_count"]) == (1, 4)
+    assert (result[10]["goal_count"], result[10]["sample_count"]) == (2, 4)
+    assert (result[15]["goal_count"], result[15]["sample_count"]) == (2, 3)
+    assert result[15]["ci95_low"] is not None
