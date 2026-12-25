@@ -246,17 +246,9 @@ def init_db(db_path):
     with _LOCK:
         conn.executescript(SCHEMA)
         sportradar.init_schema(conn)
-        # Eski test alarm kayıtlarını kalıcı geçmişten temizle.
-        conn.execute(
-            "DELETE FROM alarms_fired WHERE LOWER(TRIM(COALESCE(source, ''))) = 'test'"
-        )
-        # Önceki alarm unit testi, DB bağlantısı izole edilmediği için bu
-        # sentetik kaydı yanlışlıkla source=rest olarak üretim DB'sine yazdı.
-        conn.execute(
-            "DELETE FROM alarms_fired "
-            "WHERE match_text = 'A - B' "
-            "AND LOWER(TRIM(COALESCE(source, ''))) = 'rest'"
-        )
+        # Alarm geçmişi uygulama başlangıcında temizlenmez.
+        # Test kaynaklı olayların üretim geçmişine yazılması insert_alarm_fired()
+        # içinde engellenir; mevcut geçmiş kayıtları burada silinmez.
     return conn
 
 
