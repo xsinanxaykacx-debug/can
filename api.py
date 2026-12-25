@@ -1,11 +1,17 @@
 """HTTP API routes for EXOR DK."""
-import json, os, threading, time, math, re
+import json, os, threading, time, math, re, sys
 from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
 def _get_app():
+    app = sys.modules.get("exor_dk_server")
+    if app is not None:
+        return app
+    main = sys.modules.get("__main__")
+    if main is not None and hasattr(main, "POLL_STOP") and hasattr(main, "ingest"):
+        return main
     import exor_dk_server
     return exor_dk_server
 
