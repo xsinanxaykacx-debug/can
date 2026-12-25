@@ -51,6 +51,57 @@ class Handler(BaseHTTPRequestHandler):
                 app.STATS_PAGE.encode("utf-8")
             )
 
+        elif path == "/api/auto-analysis":
+
+            query = parse_qs(urlparse(self.path).query)
+            match_key = (query.get("key") or [""])[0].strip()
+            minute_key = (query.get("minute") or [""])[0].strip()
+            market_keys = [
+                item.strip() for item in (query.get("markets") or [""])[0].split("|")
+                if item.strip()
+            ]
+            if not match_key or len(match_key) > 512 or not minute_key:
+                self._send(400, "application/json; charset=utf-8",
+                    json.dumps({"error": "Maç anahtarı ve dakika gerekli."}, ensure_ascii=False).encode("utf-8"))
+                return
+            if not app.HAS_DB:
+                self._send(503, "application/json; charset=utf-8",
+                    json.dumps({"error": "SQLite katmanı yüklü değil."}, ensure_ascii=False).encode("utf-8"))
+                return
+            conn = app._db_conn()
+            if conn is None:
+                self._send(503, "application/json; charset=utf-8",
+                    json.dumps({"error": "SQLite bağlantısı kurulamadı."}, ensure_ascii=False).encode("utf-8"))
+                return
+            try:
+                target_slot = app.dbmod.get_match_minute_slot(conn, match_key, minute_key)
+                if target_slot is None:
+                    self._send(404, "application/json; charset=utf-8",
+                        json.dumps({"error": "Seçilen dakika için arşiv kaydı bulunamadı."}, ensure_ascii=False).encode("utf-8"))
+                    return
+                target_match = conn.execute(
+                    "SELECT id FROM matches WHERE match_key=? LIMIT 1", (match_key,)
+                ).fetchone()
+                result = app.dbmod.run_auto_matching(
+                    conn, match_key, minute_key, target_slot["odds"],
+                    target_slot["sk"], market_keys=market_keys or None,
+                )
+                result["target_score"] = target_slot["sk"]
+                result["target_markets_detail"] = target_slot["odds"]
+                result["target_minute_context"] = app.dbmod.compare_adjacent_minute_odds(
+                    conn, target_match["id"], minute_key, market_keys or None,
+                ) if target_match else None
+            except (ValueError, TypeError) as exc:
+                self._send(400, "application/json; charset=utf-8",
+                    json.dumps({"error": str(exc)}, ensure_ascii=False).encode("utf-8"))
+                return
+            except Exception as exc:
+                self._send(500, "application/json; charset=utf-8",
+                    json.dumps({"error": f"Otomatik analiz yapılamadı: {exc}"}, ensure_ascii=False).encode("utf-8"))
+                return
+            self._send(200, "application/json; charset=utf-8",
+                json.dumps(result, ensure_ascii=False).encode("utf-8"))
+
         elif path == "/api/similar-matches":
 
             query = parse_qs(urlparse(self.path).query)
