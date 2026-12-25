@@ -69,13 +69,15 @@ New-Item -ItemType Directory -Force .\backups | Out-Null
 python .\tools\backup_sqlite.py .\KAYITLAR\exor.db .\backups\exor-before-stage1.sqlite3
 ```
 
-Hedef dosya zaten varsa araç güvenlik gereği durur; farklı tarihli/yeni hedef adı kullanın. Yedekleri Git'e eklemeyin. `backups/` ignore kuralı eklenecektir. Yedek dosyasını ayrı disk/şifreli depoya kopyalamak operasyonel adımdır.
+Hedef dosya zaten varsa araç güvenlik gereği durur; farklı tarihli/yeni hedef adı kullanın. Yedekleri Git'e eklemeyin; `backups/` ve `*.partial` `.gitignore` kapsamına alındı. Yedek dosyasını ayrı disk/şifreli depoya kopyalamak operasyonel adımdır.
 
 ## 5. Aşama 1 doğrulama durumu
 
 - [x] Başlangıç commit'i ve branch kaydedildi.
 - [x] Kaynak DDL'den tablo/kolon/constraint/indeks envanteri çıkarıldı.
 - [x] Güvenli online backup aracı ve izole testleri eklendi.
+- [x] PR CI: Python regression suite ve minute-matrix/UI syntax suite başarılı (25.12.2026; run 51764902051 ve 51764901993).
+- [x] Başlangıç rollback noktası: `main` commit `07b389ba6abbccbe22f906ce4069635d36e9c758`; çalışma dalı bu SHA'dan açıldı.
 - [ ] Kullanıcının gerçek `KAYITLAR/exor.db` dosyasından yedek alınması.
 - [ ] Gerçek yedek üzerinde `PRAGMA integrity_check = ok` doğrulaması.
 - [ ] Gerçek yedekten ayrı bir geçici konuma restore edilip tekrar `integrity_check` yapılması.
