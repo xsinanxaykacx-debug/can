@@ -1,6 +1,5 @@
 import argparse
 from collections import deque
-import gzip
 import json
 import math
 import os
@@ -10,7 +9,7 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
-from urllib.request import Request, urlopen
+from ingestion.transport import request_json
 
 from ingestion import pipeline as ingestion_pipeline
 from ui.pages import HTML_PAGE, STATS_PAGE
@@ -222,18 +221,8 @@ def fmt_odd(v):
 
 
 def http_json(url, timeout=15):
-    req = Request(url, headers=IDDAA_HEADERS)
+    return request_json(url, headers=IDDAA_HEADERS, timeout=timeout)
 
-    with urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-
-        if (
-            resp.headers.get("Content-Encoding", "").lower() == "gzip"
-            or raw[:2] == b"\x1f\x8b"
-        ):
-            raw = gzip.decompress(raw)
-
-    return json.loads(raw.decode("utf-8", errors="replace"))
 
 
 # =========================================================
