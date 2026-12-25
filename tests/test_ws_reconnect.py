@@ -3,8 +3,11 @@ import exor_dk_server as srv
 
 
 def test_ws_retry_delay_uses_bounded_exponential_backoff():
-    assert [srv._ws_retry_delay(n) for n in range(1, 8)] == [
+    assert [srv._ws_retry_delay(n, random_value=lambda: 1.0) for n in range(1, 8)] == [
         1, 2, 4, 8, 16, 30, 30
+    ]
+    assert [srv._ws_retry_delay(n, random_value=lambda: 0.0) for n in range(1, 4)] == [
+        0, 0, 0
     ]
 
 

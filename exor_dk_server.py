@@ -1,16 +1,16 @@
 import argparse
 from collections import deque
-import gzip
 import json
 import math
 import os
+import random
 import re
 import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
-from urllib.request import Request, urlopen
+from ingestion.transport import request_json
 
 from ingestion import pipeline as ingestion_pipeline
 from ui.pages import HTML_PAGE, STATS_PAGE
@@ -216,24 +216,14 @@ def fmt_odd(v):
 
     try:
         n = float(str(v).replace(",", "."))
-        return f"{n:.2f}".replace(".", ",") if n >= 1 else ""
+        return f"{n:.2f}".replace(".", ",") if math.isfinite(n) and 1 <= n <= 100000 else ""
     except (ValueError, TypeError):
         return ""
 
 
 def http_json(url, timeout=15):
-    req = Request(url, headers=IDDAA_HEADERS)
+    return request_json(url, headers=IDDAA_HEADERS, timeout=timeout)
 
-    with urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-
-        if (
-            resp.headers.get("Content-Encoding", "").lower() == "gzip"
-            or raw[:2] == b"\x1f\x8b"
-        ):
-            raw = gzip.decompress(raw)
-
-    return json.loads(raw.decode("utf-8", errors="replace"))
 
 
 # =========================================================
@@ -1168,10 +1158,12 @@ def _handle_ws_frame(payload):
             )
 
 
-def _ws_retry_delay(failures):
-    """Exponential reconnect backoff, capped to keep recovery responsive."""
+def _ws_retry_delay(failures, random_value=None):
+    """Capped exponential reconnect backoff with full jitter."""
     failures = max(1, int(failures))
-    return min(2 ** (failures - 1), 30)
+    ceiling = min(2 ** (failures - 1), 30)
+    jitter = random.random() if random_value is None else float(random_value())
+    return max(0.0, min(1.0, jitter)) * ceiling
 
 
 def sportradar_capture_loop():
@@ -1683,7 +1675,11 @@ def extract_iddaa_markets(raw):
         if not isinstance(mkt, dict):
             continue
 
-        st = int(mkt.get("st") or 0)
+        try:
+            st = int(mkt.get("st") or 0)
+        except (TypeError, ValueError, OverflowError):
+            # Bozuk market diğer 12 marketin parse edilmesini durdurmamalı.
+            continue
         sov_raw = str(mkt.get("sov") or "").strip()
         sov = sov_raw.replace(".", ",")
 
@@ -2203,6 +2199,54 @@ def load_ws_state_locked():
         print(f"[WS STATE HATA] {exc}")
 
 
+def _resolve_match_key(event_id, sportradar_match_id, date, time_s, home, away):
+    """Resolve one canonical matrix row; refuse contradictory provider identities."""
+    event_id = str(event_id or "").strip()
+    sportradar_match_id = str(sportradar_match_id or "").strip()
+    event_keys = [
+        key for key, row in MATRIX.items()
+        if event_id and str(row.get("event_id") or "").strip() == event_id
+    ]
+    provider_keys = [
+        key for key, row in MATRIX.items()
+        if sportradar_match_id
+        and str(row.get("sportradar_match_id") or "").strip() == sportradar_match_id
+    ]
+
+    if len(event_keys) > 1 or len(provider_keys) > 1:
+        print(
+            "[MATCH ID ÇAKIŞMA] Bir kimlik birden fazla satıra bağlı; "
+            f"event_id={event_id or '-'} sportradar_match_id={sportradar_match_id or '-'}"
+        )
+        return None
+    if event_keys and provider_keys and event_keys[0] != provider_keys[0]:
+        print(
+            "[MATCH ID ÇAKIŞMA] İddaa ve Sportradar kimlikleri farklı maç satırlarına bağlı; "
+            f"event_id={event_id} sportradar_match_id={sportradar_match_id}"
+        )
+        return None
+    if event_keys:
+        return event_keys[0]
+    if provider_keys:
+        return provider_keys[0]
+    return event_id or sportradar_match_id or f"{date}|{time_s}|{home}|{away}"
+
+
+def _guard_minute_rollback(previous, candidate, event_id):
+    """Reject backward clock jumps while preserving stoppage/extra-time ordering."""
+    previous_key = _normalize_minute(previous)
+    candidate_key = _normalize_minute(candidate)
+    if previous_key is None or candidate_key is None:
+        return candidate_key, False
+    if _minute_sort_key(candidate_key) < _minute_sort_key(previous_key):
+        print(
+            "[DAKİKA ANOMALİ] Geriye sıçrama reddedildi; "
+            f"event_id={event_id or '-'} önceki={previous_key} gelen={candidate_key}"
+        )
+        return previous_key, True
+    return candidate_key, False
+
+
 def ingest(events, source_label="iddaa"):
     global LAST_LOG, POLL_COUNT
 
@@ -2248,20 +2292,13 @@ def ingest(events, source_label="iddaa"):
 
             event_id = str(event.get("event_id") or event.get("id") or "").strip()
             sportradar_match_id = str(event.get("sportradar_match_id") or "").strip()
-            # Önce İddaa event ID, sonra aynı maçın sabit Sportradar ID'siyle
-            # mevcut satırı bul. Kimliklerden biri değişse de ikinci satır açma.
-            key = next(
-                (
-                    existing_key for existing_key, existing_row in MATRIX.items()
-                    if (
-                        event_id and str(existing_row.get("event_id") or "") == event_id
-                    ) or (
-                        sportradar_match_id
-                        and str(existing_row.get("sportradar_match_id") or "") == sportradar_match_id
-                    )
-                ),
-                event_id or sportradar_match_id or f"{date}|{time_s}|{home}|{away}",
+            # Deterministic ID resolution; contradictory IDs are isolated and logged.
+            key = _resolve_match_key(
+                event_id, sportradar_match_id, date, time_s, home, away
             )
+            if key is None:
+                skipped += 1
+                continue
             seen_keys.add(key)
 
             row = MATRIX.setdefault(
@@ -2318,11 +2355,15 @@ def ingest(events, source_label="iddaa"):
                 minute_source = "none"
 
             row["minute_source"] = minute_source
-            minute_key = _normalize_minute(minute)
+            minute_key, minute_rollback = _guard_minute_rollback(
+                row.get("minute"), minute, event_id
+            )
             if minute_key is None:
-                row["minute"] = None
                 skipped += 1
                 continue
+            if minute_rollback:
+                minute_source = "carried"
+                row["minute_source"] = minute_source
             row["minute"] = minute_key
             slot = _seed_minute_slot(row, minute_key, now_hhmm)
             _clear_current_minute_market_odds(slot)

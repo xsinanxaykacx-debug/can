@@ -257,3 +257,46 @@ def test_matrix_deduplicates_changed_event_id_by_stable_sportradar_id(isolated_p
         assert saved == ("event-new", "77872558", "1-0")
     finally:
         conn.close()
+
+
+def test_minute_clock_rollback_is_rejected_and_current_minute_is_preserved(isolated_pipeline):
+    srv.ingest([_event("clock-rollback", "65", "0-0", 2.10)], source_label="iddaa")
+    srv.ingest([_event("clock-rollback", "63", "1-0", 2.00)], source_label="iddaa")
+
+    row = srv.MATRIX["clock-rollback"]
+    assert row["minute"] == "65"
+    assert "63" not in row["dk"]
+    assert row["dk"]["65"]["SK"] == "1-0"
+
+    conn = sqlite3.connect(isolated_pipeline["DB_PATH"])
+    try:
+        minute, score = conn.execute(
+            "SELECT minute, last_score FROM matches WHERE event_id=?",
+            ("clock-rollback",),
+        ).fetchone()
+        assert (minute, score) == ("65", "1-0")
+    finally:
+        conn.close()
+
+
+def test_conflicting_provider_ids_are_logged_and_isolated(isolated_pipeline, capsys):
+    first = _event("event-A", "40", "0-0", 2.10)
+    first.update(home="Home A", away="Away A", sportradar_match_id="provider-A")
+    second = _event("event-B", "40", "0-0", 2.20)
+    second.update(home="Home B", away="Away B", sportradar_match_id="provider-B")
+    conflict = _event("event-A", "41", "0-0", 2.00)
+    conflict.update(home="Home A", away="Away A", sportradar_match_id="provider-B")
+
+    srv.ingest([first, second], source_label="iddaa")
+    srv.ingest([conflict], source_label="iddaa")
+
+    assert len(srv.MATRIX) == 2
+    assert srv.MATRIX["event-A"]["sportradar_match_id"] == "provider-A"
+    assert srv.MATRIX["event-B"]["sportradar_match_id"] == "provider-B"
+    assert "MATCH ID ÇAKIŞMA" in capsys.readouterr().out
+
+    conn = sqlite3.connect(isolated_pipeline["DB_PATH"])
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM matches").fetchone()[0] == 2
+    finally:
+        conn.close()

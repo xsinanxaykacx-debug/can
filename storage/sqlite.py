@@ -290,21 +290,43 @@ def upsert_match(conn, row, now_iso):
     sportradar_match_id = str(row.get("sportradar_match_id") or "").strip()
     existing = None
 
-    # Önce sağlayıcının değişmeyen event_id kimliğiyle bul. match_key tarih,
-    # saat veya takım yazımı değişince değişebilir; tek başına kimlik değildir.
+    # Kimlikler ayrı satırlara işaret ediyorsa sessizce birleştirme yapma.
     if event_id:
-        existing = conn.execute(
+        event_rows = conn.execute(
             "SELECT id, first_seen, match_key, event_id, sportradar_match_id FROM matches "
-            "WHERE event_id=? ORDER BY id LIMIT 1",
+            "WHERE event_id=? ORDER BY id",
             (event_id,),
-        ).fetchone()
+        ).fetchall()
+    else:
+        event_rows = []
 
-    if existing is None and sportradar_match_id:
-        existing = conn.execute(
+    if sportradar_match_id:
+        provider_rows = conn.execute(
             "SELECT id, first_seen, match_key, event_id, sportradar_match_id FROM matches "
-            "WHERE sportradar_match_id=? ORDER BY id LIMIT 1",
+            "WHERE sportradar_match_id=? ORDER BY id",
             (sportradar_match_id,),
-        ).fetchone()
+        ).fetchall()
+    else:
+        provider_rows = []
+
+    if len(event_rows) > 1 or len(provider_rows) > 1:
+        print(
+            "[MATCH DB ÇAKIŞMA] Tekil olmayan sağlayıcı kimliği; "
+            f"event_id={event_id or '-'} sportradar_match_id={sportradar_match_id or '-'}"
+        )
+        raise ValueError("Sağlayıcı maç kimliği birden fazla kayıtla eşleşiyor")
+
+    if event_rows and provider_rows and event_rows[0]["id"] != provider_rows[0]["id"]:
+        print(
+            "[MATCH DB ÇAKIŞMA] İddaa ve Sportradar kimlikleri farklı DB satırlarında; "
+            f"event_id={event_id} sportradar_match_id={sportradar_match_id}"
+        )
+        raise ValueError("İddaa ve Sportradar maç kimlikleri çakışıyor")
+
+    if event_rows:
+        existing = event_rows[0]
+    elif provider_rows:
+        existing = provider_rows[0]
 
     if existing is None:
         existing = conn.execute(
