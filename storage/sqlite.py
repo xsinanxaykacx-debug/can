@@ -684,6 +684,57 @@ def odds_movement_for_match(conn, match_id, market, window_minutes):
 
 
 
+# =========================================================
+# MIGRATION: JSON -> SQLite
+# =========================================================
+
+def migrate_from_json(conn, json_path):
+    """
+    Eğer meta.migrated yoksa ve json_path varsa, tüm satırları SQLite'a yaz.
+    Dönüş: (migrated: bool, row_count: int)
+    """
+    if get_meta(conn, "migrated") == "1":
+        return False, 0
+
+    if not os.path.exists(json_path):
+        set_meta(conn, "migrated", "1")
+        return False, 0
+
+    try:
+        with open(json_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        set_meta(conn, "migrated", "1")
+        return False, 0
+
+    rows = data.get("rows") or []
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    count = 0
+
+    conn.execute("BEGIN")
+    try:
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            match_id = upsert_match(conn, row, now_iso)
+            dk_map = row.get("dk") or {}
+            for minute_key, slot in dk_map.items():
+                if not isinstance(slot, dict):
+                    continue
+                upsert_minute_slot(conn, match_id, minute_key, slot, now_iso)
+            count += 1
+        set_meta(conn, "migrated", "1")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+    return True, count
+
+
+# =========================================================
+
+
 # Domain operations are implemented in dedicated modules.
 from analytics import stats_summary, stats_odds_movement, stats_alarms_recent, stats_minute_histogram
 from matcher.odds import get_match_minute_slot, find_similar_live_matches
