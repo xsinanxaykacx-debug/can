@@ -1675,7 +1675,11 @@ def extract_iddaa_markets(raw):
         if not isinstance(mkt, dict):
             continue
 
-        st = int(mkt.get("st") or 0)
+        try:
+            st = int(mkt.get("st") or 0)
+        except (TypeError, ValueError, OverflowError):
+            # Bozuk market diğer 12 marketin parse edilmesini durdurmamalı.
+            continue
         sov_raw = str(mkt.get("sov") or "").strip()
         sov = sov_raw.replace(".", ",")
 
