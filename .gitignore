@@ -5,3 +5,7 @@ KAYITLAR/exor.db*
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Local database backup artifacts
+backups/
+*.partial
