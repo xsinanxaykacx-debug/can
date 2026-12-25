@@ -2358,16 +2358,20 @@ def ingest(events, source_label="iddaa"):
             minute_key, minute_rollback = _guard_minute_rollback(
                 row.get("minute"), minute, event_id
             )
-            if minute_key is None:
-                skipped += 1
-                continue
             if minute_rollback:
                 minute_source = "carried"
                 row["minute_source"] = minute_source
             row["minute"] = minute_key
-            slot = _seed_minute_slot(row, minute_key, now_hhmm)
-            _clear_current_minute_market_odds(slot)
-            slot["MIN"] = _minute_display(minute_key)
+
+            # Dakika henüz gelmemiş olsa da canlı etkinlik ve oranları kaybetme.
+            # Bilinmeyen dakika için sahte DK0 üretme; snapshot SQLite'a boş
+            # minute_key ile yazılır ve Excel'de ayrı oran geçmişi sayfasında görünür.
+            if minute_key is not None:
+                slot = _seed_minute_slot(row, minute_key, now_hhmm)
+                _clear_current_minute_market_odds(slot)
+                slot["MIN"] = _minute_display(minute_key)
+            else:
+                slot = {"ts": now_hhmm, "MIN": "", "_odds_history": {}}
 
             score = _extract_live_score(event)
 
@@ -2814,18 +2818,54 @@ def export_json_to_xlsx(json_path=JSON_PATH, xlsx_path=XLSX_PATH):
         raise RuntimeError("openpyxl kurulu degil.")
     with open(json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
+    rows = data.get("rows") or []
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Canli_DK"
-    _write_matrix_sheet(ws, data.get("rows") or [])
+    _write_matrix_sheet(ws, rows)
+
+    # Dakikası henüz gelmeyen maçların ve dakika içindeki fiyat değişimlerinin
+    # kaybolmaması için her poll snapshot'ını düz bir Excel sayfasına yaz.
+    history = wb.create_sheet("Oran_Gecmisi")
+    history_headers = [
+        "Tarih", "Saat", "Lig", "Ev", "Dep", "Dakika", "Skor",
+        "Yakalama_Zamani", *MARKETS,
+    ]
+    history.append(history_headers)
+    for row in rows:
+        for snapshot in row.get("snapshots") or []:
+            if not isinstance(snapshot, dict):
+                continue
+            odds = snapshot.get("odds") or {}
+            history.append([
+                row.get("date", ""),
+                row.get("time", ""),
+                row.get("league", ""),
+                row.get("home", ""),
+                row.get("away", ""),
+                snapshot.get("minute") or "",
+                snapshot.get("score") or "",
+                snapshot.get("ts") or "",
+                *[odds.get(market, "") for market in MARKETS],
+            ])
+    history.freeze_panes = "A2"
+    history.auto_filter.ref = history.dimensions
+    for cell in history[1]:
+        cell.font = Font(bold=True)
+    for column_cells in history.columns:
+        letter = column_cells[0].column_letter
+        history.column_dimensions[letter].width = min(
+            28, max(12, max((len(str(cell.value or "")) for cell in column_cells[:200]), default=12) + 2)
+        )
+
     wb.save(xlsx_path)
     try:
         wb.close()
     except Exception:
         pass
     print(
-        f"Tamam: {len(data.get('rows') or [])} mac, "
-        f"{len(FIXED_MINUTE_KEYS)} dakika grubu -> {xlsx_path}"
+        f"Tamam: {len(rows)} maç, {len(FIXED_MINUTE_KEYS)} dakika grubu, "
+        f"{history.max_row - 1} oran snapshot -> {xlsx_path}"
     )
     return xlsx_path
 
