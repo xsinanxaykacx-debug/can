@@ -88,7 +88,7 @@ def test_tolerance_configuration_is_fixed_and_ordered():
     ("successes", "total", "expected"),
     [
         (0, 10, (0.0, 27.8)),
-        (5, 10, (23.6, 76.4)),
+        (5, 10, (23.7, 76.3)),
         (10, 10, (72.2, 100.0)),
         (0, 0, (None, None)),
     ],
