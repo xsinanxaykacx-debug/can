@@ -477,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
 
-        app = _get_app()
+        app = self.app
 
 
 
@@ -641,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
 
-        app = _get_app()
+        app = self.app
         path = urlparse(self.path).path
 
         if path.startswith("/api/alarms/"):
