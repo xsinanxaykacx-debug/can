@@ -78,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
                     json.dumps({"error": "Maç anahtarı ve dakika gerekli."}, ensure_ascii=False).encode("utf-8")
                 )
                 return
-            if not HAS_DB:
+            if not app.HAS_DB:
                 self._send(
                     503,
                     "application/json; charset=utf-8",
@@ -94,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
             try:
-                target_slot = dbmod.get_match_minute_slot(conn, match_key, minute_key)
+                target_slot = app.dbmod.get_match_minute_slot(conn, match_key, minute_key)
                 if target_slot is None:
                     self._send(
                         404,
@@ -102,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
                         json.dumps({"error": "Seçilen dakika için arşiv kaydı bulunamadı."}, ensure_ascii=False).encode("utf-8")
                     )
                     return
-                result = dbmod.find_similar_live_matches(
+                result = app.dbmod.find_similar_live_matches(
                     conn, match_key, minute_key, target_slot["odds"],
                     tolerance=tolerance_raw, limit=result_limit, market_keys=market_keys,
                     min_minute=min_minute_raw or None,
@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
 
-            if not HAS_DB:
+            if not app.HAS_DB:
                 self._send(
                     503,
                     "application/json; charset=utf-8",
@@ -161,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             try:
-                history = dbmod.get_match_history(conn, match_key)
+                history = app.dbmod.get_match_history(conn, match_key)
             except Exception as exc:
                 self._send(
                     500,
@@ -244,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
-            q = BUS.subscribe()
+            q = app.BUS.subscribe()
             try:
                 with app.LOCK:
                     initial = app.state_payload_locked()
@@ -276,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print(f"[SSE HATA] {exc}")
             finally:
-                BUS.unsubscribe(q)
+                app.BUS.unsubscribe(q)
             return
 
         elif path == "/api/alarms":
