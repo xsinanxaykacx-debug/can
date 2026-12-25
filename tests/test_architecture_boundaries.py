@@ -103,3 +103,55 @@ def test_api_uses_main_module_when_server_is_started_as_script(monkeypatch):
     monkeypatch.setitem(sys.modules, "__main__", main_app)
 
     assert api._get_app() is main_app
+
+
+
+def test_provider_feed_is_dispatched_through_ingestion_boundary():
+    from ingestion.pipeline import capture_provider_response
+
+    calls = []
+    connection = object()
+
+    class Adapter:
+        def classify_feed_url(self, url):
+            return ("match_info", "provider-7")
+
+        def capture_response(self, conn, url, status, payload, captured_at):
+            calls.append(("capture", conn, url, status, payload))
+            return {"captured": True, "match_saved": True}
+
+        def record_feed_error(self, *args, **kwargs):
+            calls.append(("error", args, kwargs))
+
+    class Response:
+        url = "https://provider.test/match_info/7"
+        status = 200
+
+        def json(self):
+            return {"match": {"_id": 7}}
+
+    pending = []
+    result = capture_provider_response(
+        Response(), enabled=True, adapter=Adapter(),
+        get_connection=lambda: connection,
+        on_match_info=lambda *args: pending.append(args),
+    )
+
+    assert result == {"captured": True, "match_saved": True}
+    assert calls[0][0] == "capture"
+    assert calls[0][1] is connection
+    assert pending and pending[0][0] == "provider-7"
+
+
+def test_provider_feed_does_not_open_database_when_disabled():
+    from ingestion.pipeline import capture_provider_response
+
+    class NeverUsed:
+        def classify_feed_url(self, url):
+            raise AssertionError("disabled feed must not be classified")
+
+    result = capture_provider_response(
+        object(), enabled=False, adapter=NeverUsed(),
+        get_connection=lambda: (_ for _ in ()).throw(AssertionError("DB opened")),
+    )
+    assert result is None
