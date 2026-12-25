@@ -436,3 +436,30 @@ def test_malformed_market_is_isolated_without_losing_valid_markets():
 @pytest.mark.parametrize("value", ["NaN", "inf", "-inf", 100001, 0.99, None])
 def test_invalid_odds_values_are_rejected(value):
     assert srv.fmt_odd(value) == ""
+
+
+def test_all_thirteen_iddaa_markets_parse_from_provider_schema():
+    markets = [{
+        "st": 4, "sov": "", "o": [
+            {"n": "1", "odd": 2.10}, {"n": "0", "odd": 3.20},
+            {"n": "2", "odd": 4.10},
+        ],
+    }, {
+        "st": 131, "sov": "", "o": [
+            {"n": "Var", "odd": 1.70}, {"n": "Yok", "odd": 2.00},
+        ],
+    }]
+    for line in ("0.5", "1.5", "2.5", "3.5"):
+        markets.append({
+            "st": 14, "sov": line, "o": [
+                {"n": "Alt", "odd": 1.80}, {"n": "Üst", "odd": 1.90},
+            ],
+        })
+
+    parsed = srv.extract_iddaa_markets({"m": markets})
+    assert set(parsed) == {
+        "MS1", "MSX", "MS2", "KGV", "KGY",
+        "0,5A", "0,5Ü", "1,5A", "1,5Ü",
+        "2,5A", "2,5Ü", "3,5A", "3,5Ü",
+    }
+    assert len(parsed) == 13
