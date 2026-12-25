@@ -250,83 +250,22 @@ def _db_conn():
         return None
 
 
-def _capture_sportradar_response(response):
-    """Persist Sportradar responses observed by the existing browser session."""
-    if not HAS_DB or not HAS_SPORTRADAR:
-        return
-    response_url = str(getattr(response, "url", "") or "")
-    target = sportradar_mod.classify_feed_url(response_url)
-    if not target:
-        return
-
-    feed, match_id = target
-    captured_at = datetime.now().isoformat(timespec="milliseconds")
-    status = getattr(response, "status", None)
-    conn = _db_conn()
-    if conn is None:
-        print(f"[SPORTRADAR DB] {feed} maç={match_id}: SQLite bağlantısı yok.")
-        return
-
-    payload = None
-    try:
-        if int(status or 0) != 200:
-            result = sportradar_mod.capture_response(
-                conn, response_url, status, None, captured_at
-            )
+def _remember_sportradar_info(match_id, payload, captured_at, result):
+    with LOCK:
+        if result.get("match_saved"):
+            SPORTRADAR_PENDING_INFO.pop(match_id, None)
         else:
-            try:
-                payload = response.json()
-            except Exception as exc:
-                sportradar_mod.record_feed_error(
-                    conn, response_url, f"JSON okunamadı: {exc}",
-                    captured_at, http_status=status,
-                )
-                print(
-                    f"[SPORTRADAR HATA] {feed} maç={match_id}: "
-                                       f"JSON okunamadı ({type(exc).__name__})."
-                )
-                return
-            result = sportradar_mod.capture_response(
-                conn, response_url, status, payload, captured_at
-            )
-        if feed == "match_info" and payload is not None and result and result.get("captured"):
-            with LOCK:
-                if result.get("match_saved"):
-                    SPORTRADAR_PENDING_INFO.pop(match_id, None)
-                else:
-                    SPORTRADAR_PENDING_INFO[match_id] = (payload, captured_at)
-        if result and result.get("captured"):
-            detail = (
-                f"istatistik_kaydedildi={result.get('stats_saved')}"
-                if feed == "match_detailsextended"
-                else (
-                    f"değişen_olay={result.get('events_changed')}"
-                    if feed == "match_timelinedelta"
-                    else "maç_bilgisi_güncellendi"
-                )
-            )
-            print(
-                f"[SPORTRADAR] {feed} maç={match_id} "
-                f"{detail}"
-            )
-        elif result:
-            print(
-                f"[SPORTRADAR HTTP] {feed} maç={match_id} "
-                f"durum={result.get('reason')}"
-            )
-    except Exception as exc:
-        try:
-            sportradar_mod.record_feed_error(
-                conn, response_url, f"{type(exc).__name__}: {exc}",
-                captured_at, http_status=status,
-            )
-        except Exception:
-            pass
-        print(
-            f"[SPORTRADAR HATA] {feed} maç={match_id}: "
-            f"{type(exc).__name__}: {str(exc)[:300]}"
-        )
+            SPORTRADAR_PENDING_INFO[match_id] = (payload, captured_at)
 
+
+def _capture_sportradar_response(response):
+    return ingestion_pipeline.capture_provider_response(
+        response,
+        enabled=HAS_DB and HAS_SPORTRADAR,
+        adapter=sportradar_mod,
+        get_connection=_db_conn,
+        on_match_info=_remember_sportradar_info,
+    )
 
 def _db_sync_match(conn, row, now_iso):
     """Matris satırını SQLite'a yaz; match_id döndür."""
