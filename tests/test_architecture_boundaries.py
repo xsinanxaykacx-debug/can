@@ -155,3 +155,15 @@ def test_provider_feed_does_not_open_database_when_disabled():
         get_connection=lambda: (_ for _ in ()).throw(AssertionError("DB opened")),
     )
     assert result is None
+
+
+
+def test_api_handler_binds_live_application_namespace():
+    from api import create_handler
+
+    namespace = {"OUT_DIR": "initial"}
+    handler = create_handler(namespace)
+    assert handler.app.OUT_DIR == "initial"
+
+    handler.app.OUT_DIR = "updated"
+    assert namespace["OUT_DIR"] == "updated"
