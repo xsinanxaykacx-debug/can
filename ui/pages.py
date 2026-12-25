@@ -959,54 +959,33 @@ async function runBotExAutoAnalysis(){
  const output=document.querySelector('#botExAutoOutput');
  const button=document.querySelector('#botExAutoRun');
  if(!key){status.textContent='Önce analiz edilecek maçı seç.';return;}
- const minuteMatch=String(minute||'').match(/^(\d+)(?:\+(\d+))?$/);
+ const minuteMatch=String(minute||'').match(/^(\\d+)(?:\\+(\\d+))?$/);
  if(!minuteMatch){status.textContent='Seçilen maç için geçerli dakika/oran kaydı bulunamadı.';return;}
  const targetMinute=Number(minuteMatch[1])+Number(minuteMatch[2]||0);
  if(!Number.isInteger(targetMinute)||targetMinute<1||targetMinute>130){status.textContent='Seçilen dakika aralık dışında.';return;}
- const minMinute=Math.max(1,targetMinute-5);
- const maxMinute=Math.min(130,targetMinute+5);
- const analyses=[];
+ const params=new URLSearchParams({
+  key:key,minute:minute,markets:BOTEX_AUTO_MARKETS.join('|')
+ });
  button.disabled=true;
  output.innerHTML='';
+ status.textContent='Bot-Ex analiz motoru çalışıyor… 10 tarama · 13 market · 5 tolerans';
  try{
-  const total=BOTEX_AUTO_TOLERANCES.length*2;
-  let completed=0;
-  for(const tolerance of BOTEX_AUTO_TOLERANCES){
-   for(const mode of ['exact','range']){
-    if(DETAIL_KEY!==key)return;
-    completed++;
-    status.textContent='Bot-Ex analiz ediyor… '+completed+'/'+total+
-     ' · '+(mode==='exact'?'Tam dakika':'±5 dakika')+
-     ' · ±'+String(tolerance).replace('.',',');
-    const params=new URLSearchParams({
-     key:key,minute:minute,tolerance:String(tolerance),
-     markets:BOTEX_AUTO_MARKETS.join('|'),limit:'0'
-    });
-    if(mode==='range'){
-     params.set('min_dk',String(minMinute));
-     params.set('max_dk',String(maxMinute));
-    }
-    try{
-     const response=await fetch('/api/similar-matches?'+params.toString());
-     const payload=await response.json().catch(()=>({}));
-     if(!response.ok)throw new Error(payload.error||('HTTP '+response.status));
-     analyses.push({mode,tolerance,result:payload});
-    }catch(error){
-     analyses.push({mode,tolerance,error:String(error)});
-    }
-   }
-   renderBotExAutoResults(analyses);
-  }
+  const response=await fetch('/api/auto-analysis?'+params.toString());
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(payload.error||('HTTP '+response.status));
+  if(DETAIL_KEY!==key)return;
+  const analyses=payload.analyses||[];
+  renderBotExAutoResults(analyses);
+  status.textContent='Analiz tamamlandı · '+analyses.length+'/10 tarama · 13 market · 5 tolerans · Sunucu tarafında deterministik batch.';
+ }catch(error){
   if(DETAIL_KEY===key){
-   status.textContent='Analiz tamamlandı · '+analyses.length+'/'+total+
-    ' tarama · 13 market · 5 tolerans · Tam dakika ve ±5 dakika.';
-   renderBotExAutoResults(analyses);
+   output.innerHTML='<div class="botex-error">Analiz hatası: '+esc(String(error))+'</div>';
+   status.textContent='Otomatik analiz tamamlanamadı.';
   }
  }finally{
   button.disabled=false;
  }
 }
-
 async function runSimilarMatches(){
  const key=DETAIL_KEY;
  const minute=document.querySelector('#similarMinute').value;
