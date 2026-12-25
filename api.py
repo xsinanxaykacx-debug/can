@@ -640,6 +640,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
 
+        app = _get_app()
         path = urlparse(self.path).path
 
         if path.startswith("/api/alarms/"):
