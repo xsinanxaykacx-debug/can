@@ -1,3 +1,4 @@
+import os
 import sqlite3
 
 import pytest
@@ -20,6 +21,22 @@ def test_online_backup_is_integrity_checked_and_preserves_rows(tmp_path):
     with sqlite3.connect(backup) as conn:
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert conn.execute("SELECT name FROM matches").fetchone()[0] == "real-row"
+
+
+def test_backup_file_is_unlocked_after_creation(tmp_path):
+    source = tmp_path / "live.db"
+    backup = tmp_path / "backup.db"
+    moved = tmp_path / "backup-renamed.db"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE sample(value INTEGER)")
+        conn.execute("INSERT INTO sample VALUES (7)")
+
+    backup_database(source, backup)
+
+    # Windows refuses this rename if a SQLite connection still holds the file.
+    os.replace(backup, moved)
+    os.replace(moved, backup)
+    assert backup.exists()
 
 
 def test_backup_refuses_to_overwrite_existing_destination(tmp_path):
