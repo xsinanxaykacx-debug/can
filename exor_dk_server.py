@@ -2824,30 +2824,63 @@ def export_json_to_xlsx(json_path=JSON_PATH, xlsx_path=XLSX_PATH):
     ws.title = "Canli_DK"
     _write_matrix_sheet(ws, rows)
 
-    # Dakikası henüz gelmeyen maçların ve dakika içindeki fiyat değişimlerinin
-    # kaybolmaması için her poll snapshot'ını düz bir Excel sayfasına yaz.
+    # SQLite tam geçmişin kaynağıdır; JSON'daki son 240 snapshot sınırına
+    # takılmadan bütün oran gözlemlerini dışa aktar.
     history = wb.create_sheet("Oran_Gecmisi")
     history_headers = [
         "Tarih", "Saat", "Lig", "Ev", "Dep", "Dakika", "Skor",
         "Yakalama_Zamani", *MARKETS,
     ]
     history.append(history_headers)
-    for row in rows:
-        for snapshot in row.get("snapshots") or []:
-            if not isinstance(snapshot, dict):
-                continue
-            odds = snapshot.get("odds") or {}
-            history.append([
-                row.get("date", ""),
-                row.get("time", ""),
-                row.get("league", ""),
-                row.get("home", ""),
-                row.get("away", ""),
-                snapshot.get("minute") or "",
-                snapshot.get("score") or "",
-                snapshot.get("ts") or "",
-                *[odds.get(market, "") for market in MARKETS],
-            ])
+    history_rows = []
+    if HAS_DB and json_path == JSON_PATH:
+        try:
+            conn = _db_conn()
+            if conn is not None:
+                db_rows = conn.execute(
+                    """
+                    SELECT m.date, m.time, m.league, m.home, m.away,
+                           o.minute_key, o.score, o.captured_at, o.odds_json
+                    FROM odds_snapshots AS o
+                    JOIN matches AS m ON m.id=o.match_id
+                    ORDER BY o.captured_at, o.id
+                    """
+                ).fetchall()
+                for item in db_rows:
+                    try:
+                        odds = json.loads(item["odds_json"] or "{}")
+                    except (TypeError, ValueError):
+                        odds = {}
+                    history_rows.append([
+                        item["date"], item["time"], item["league"],
+                        item["home"], item["away"], item["minute_key"] or "",
+                        item["score"] or "", item["captured_at"],
+                        *[odds.get(market, "") for market in MARKETS],
+                    ])
+        except Exception as exc:
+            print(f"[EXCEL DB GEÇMİŞ HATA] {type(exc).__name__}: {exc}")
+
+    # DB henüz yoksa (ör. izole test veya eski JSON dışa aktarımı) bellekteki
+    # snapshot listesi yedek kaynak olarak kullanılır.
+    if not history_rows:
+        for row in rows:
+            for snapshot in row.get("snapshots") or []:
+                if not isinstance(snapshot, dict):
+                    continue
+                odds = snapshot.get("odds") or {}
+                history_rows.append([
+                    row.get("date", ""),
+                    row.get("time", ""),
+                    row.get("league", ""),
+                    row.get("home", ""),
+                    row.get("away", ""),
+                    snapshot.get("minute") or "",
+                    snapshot.get("score") or "",
+                    snapshot.get("ts") or "",
+                    *[odds.get(market, "") for market in MARKETS],
+                ])
+    for history_row in history_rows:
+        history.append(history_row)
     history.freeze_panes = "A2"
     history.auto_filter.ref = history.dimensions
     for cell in history[1]:
