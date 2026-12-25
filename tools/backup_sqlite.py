@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 
@@ -34,13 +35,15 @@ def backup_database(source: Path, destination: Path) -> dict:
     temporary = Path(temporary_name)
     reserved_destination = False
     try:
-        with sqlite3.connect(str(source), timeout=30) as src:
+        # sqlite3.Connection's context manager commits/rolls back but DOES NOT
+        # close the connection. Explicit closing is required before os.replace
+        # on Windows, where an open SQLite handle prevents renaming the file.
+        with closing(sqlite3.connect(str(source), timeout=30)) as src:
             src.execute("PRAGMA busy_timeout=30000")
-            # PASSIVE never waits for readers/writers; SQLite online backup below
-            # remains the consistency mechanism if a checkpoint cannot finish.
             checkpoint = src.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
             integrity_check(src)
-            with sqlite3.connect(str(temporary), timeout=30) as dst:
+
+            with closing(sqlite3.connect(str(temporary), timeout=30)) as dst:
                 src.backup(dst, pages=256, sleep=0.05)
                 integrity_check(dst)
                 table_rows = dst.execute(
@@ -54,7 +57,8 @@ def backup_database(source: Path, destination: Path) -> dict:
                     for row in table_rows
                 }
 
-        # Reserve the final path exclusively so a concurrent run cannot overwrite it.
+        # Both SQLite handles are now closed. Reserve the final path exclusively
+        # so concurrent runs cannot overwrite an existing backup.
         reserve_fd = os.open(str(destination), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(reserve_fd)
         reserved_destination = True
