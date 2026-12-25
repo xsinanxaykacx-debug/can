@@ -2,6 +2,46 @@
 import json
 import math
 import re
+from decimal import Decimal, InvalidOperation
+
+TOLERANCE_WINDOWS = (0.01, 0.03, 0.05, 0.10, 0.20)
+ALLOWED_MARKETS = (
+    "MS1", "MSX", "MS2", "KGV", "KGY",
+    "0,5A", "0,5Ü", "1,5A", "1,5Ü",
+    "2,5A", "2,5Ü", "3,5A", "3,5Ü",
+)
+
+
+def _within_tolerance(left, right, tolerance):
+    """Inclusive decimal comparison; avoids binary-float boundary errors."""
+    try:
+        a = Decimal(str(left).strip().replace(",", "."))
+        b = Decimal(str(right).strip().replace(",", "."))
+        window = Decimal(str(tolerance))
+    except (InvalidOperation, AttributeError, TypeError, ValueError):
+        return False
+    return a.is_finite() and b.is_finite() and window.is_finite() and window >= 0 and abs(a - b) <= window
+
+
+def wilson_interval(successes, total, z=1.959963984540054):
+    """Wilson score interval as percentages; returns (None, None) for n=0."""
+    if isinstance(successes, bool) or isinstance(total, bool):
+        raise ValueError("successes ve total tam sayı olmalı")
+    if not isinstance(successes, int) or not isinstance(total, int):
+        raise ValueError("successes ve total tam sayı olmalı")
+    if total < 0 or successes < 0 or successes > total:
+        raise ValueError("0 <= successes <= total koşulu sağlanmalı")
+    if not math.isfinite(float(z)) or z <= 0:
+        raise ValueError("z pozitif ve sonlu olmalı")
+    if total == 0:
+        return None, None
+    p = successes / total
+    z2 = z * z
+    denominator = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denominator
+    margin = z * math.sqrt((p * (1.0 - p) / total) + z2 / (4.0 * total * total)) / denominator
+    return round(max(0.0, (center - margin) * 100.0), 1), round(min(100.0, (center + margin) * 100.0), 1)
+
 
 # BENZER CANLI MAÇLAR
 # =========================================================
@@ -351,13 +391,9 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
     if min_minute > max_minute:
         raise ValueError("Min DK, Max DK değerinden büyük olamaz")
 
-    allowed_markets = {
-        "MS1", "MSX", "MS2", "KGV", "KGY",
-        "0,5A", "0,5Ü", "1,5A", "1,5Ü",
-        "2,5A", "2,5Ü", "3,5A", "3,5Ü",
-    }
+    allowed_markets = frozenset(ALLOWED_MARKETS)
     if market_keys is None:
-        selected_markets = list(allowed_markets)
+        selected_markets = list(ALLOWED_MARKETS)
     else:
         selected_markets = list(dict.fromkeys(
             str(market).strip() for market in market_keys
@@ -440,8 +476,12 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
             continue
         max_diff = max(item[1] for item in diffs)
         avg_diff = sum(item[1] for item in diffs) / len(diffs)
-        exact = len(diffs) == len(target) and max_diff <= 0.005
-        if not exact and max_diff > tolerance:
+        exact = len(diffs) == len(target) and all(
+            _within_tolerance(item[2], item[3], 0.005) for item in diffs
+        )
+        if not exact and any(
+            not _within_tolerance(item[2], item[3], tolerance) for item in diffs
+        ):
             continue
 
         minute_total = sum(minute_score)
@@ -542,7 +582,8 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
     candidates.sort(key=lambda item: (
         item["minute_diff"], -item["similarity_score"],
         not item["exact"], -item["coverage_pct"],
-        item["avg_diff"], item["date"], item["time"]
+        item["avg_diff"], item["date"], item["time"],
+        item["league"], item["home"], item["away"], item["final_score"]
     ))
     # limit=0, otomatik analizde bütün eşleşmeleri döndürür.
     try:
@@ -594,3 +635,100 @@ def find_similar_live_matches(conn, match_key, minute_key, target_odds,
         },
         "message": "" if candidates else "Girilen dakika aralığı ve oran koşullarında tamamlanmış eşleşme bulunamadı.",
     }
+
+
+# =========================================================
+# STAGE 5: ADJACENT-MINUTE CONTEXT AND DETERMINISTIC BATCH
+# =========================================================
+
+def compare_adjacent_minute_odds(conn, match_id, minute_key, markets=None):
+    """Return previous/current/next observed slots. Next-minute values are context only.
+
+    The next slot is explicitly marked as excluded from similarity scoring to
+    prevent future-minute odds from leaking into the historical match score.
+    """
+    number = _minute_number(minute_key)
+    if number is None:
+        raise ValueError("Geçerli dakika gerekli")
+    selected = list(ALLOWED_MARKETS) if markets is None else list(dict.fromkeys(
+        str(m).strip() for m in markets if str(m).strip() in ALLOWED_MARKETS
+    ))
+    rows = conn.execute(
+        """SELECT minute_key, minute_num, odds_json, sk
+           FROM minute_slots WHERE match_id=?
+           ORDER BY minute_num ASC, minute_key ASC""",
+        (match_id,),
+    ).fetchall()
+    parsed = []
+    for row in rows:
+        try:
+            odds = json.loads(row["odds_json"] or "{}")
+        except (TypeError, ValueError):
+            odds = {}
+        if not isinstance(odds, dict):
+            odds = {}
+        parsed.append({"minute_key": str(row["minute_key"]),
+                       "minute_num": row["minute_num"],
+                       "score": row["sk"] or "", "odds": odds})
+    current_rows = [r for r in parsed if r["minute_num"] == number and r["minute_key"] == str(minute_key)]
+    if not current_rows:
+        current_rows = [r for r in parsed if r["minute_num"] == number]
+    if not current_rows:
+        return {"previous": None, "current": None, "next": None,
+                "next_excluded_from_similarity": True, "comparisons": {}}
+    current = current_rows[-1]
+    previous_candidates = [r for r in parsed if r["minute_num"] is not None and r["minute_num"] < number]
+    next_candidates = [r for r in parsed if r["minute_num"] is not None and r["minute_num"] > number]
+    previous = previous_candidates[-1] if previous_candidates else None
+    next_slot = next_candidates[0] if next_candidates else None
+
+    def compare(left, right):
+        values = {}
+        if left is None or right is None:
+            return values
+        for market in selected:
+            a = _numeric_odds(left["odds"].get(market))
+            b = _numeric_odds(right["odds"].get(market))
+            if a is None or b is None:
+                continue
+            values[market] = {"from_odds": a, "to_odds": b,
+                              "delta": round(b - a, 4),
+                              "direction": "up" if b > a else ("down" if b < a else "flat")}
+        return values
+
+    return {
+        "previous": previous, "current": current, "next": next_slot,
+        "previous_to_current": compare(previous, current),
+        "current_to_next": compare(current, next_slot),
+        "next_excluded_from_similarity": True,
+    }
+
+
+def run_auto_matching(conn, match_key, minute_key, target_odds, target_score,
+                      market_keys=None, min_minute=None, max_minute=None):
+    """Run the fixed tolerance × exact/range matrix in stable order."""
+    minute = _minute_number(minute_key)
+    if minute is None:
+        raise ValueError("Geçerli karşılaştırma dakikası gerekli")
+    selected = list(ALLOWED_MARKETS) if market_keys is None else list(dict.fromkeys(
+        str(m).strip() for m in market_keys if str(m).strip() in ALLOWED_MARKETS
+    ))
+    analyses = []
+    for tolerance in TOLERANCE_WINDOWS:
+        for mode in ("exact", "range"):
+            lower = minute if mode == "exact" else max(1, minute - 5)
+            upper = minute if mode == "exact" else min(130, minute + 5)
+            if min_minute is not None or max_minute is not None:
+                if min_minute is None or max_minute is None:
+                    raise ValueError("Min DK ve Max DK birlikte girilmeli")
+                lower, upper = int(min_minute), int(max_minute)
+            result = find_similar_live_matches(
+                conn, match_key, minute_key, target_odds,
+                tolerance=tolerance, limit=0, market_keys=selected,
+                min_minute=lower, max_minute=upper, target_score=target_score,
+            )
+            analyses.append({"mode": mode, "tolerance": tolerance,
+                             "min_minute": lower, "max_minute": upper,
+                             "result": result})
+    return {"tolerance_windows": list(TOLERANCE_WINDOWS),
+            "analysis_count": len(analyses), "analyses": analyses}
