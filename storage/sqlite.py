@@ -845,6 +845,10 @@ from analytics import stats_summary, stats_odds_movement, stats_alarms_recent, s
 from matcher.odds import (
     get_match_minute_slot,
     find_similar_live_matches,
+    run_auto_matching,
+    compare_adjacent_minute_odds,
+    TOLERANCE_WINDOWS,
+    wilson_interval,
     _parse_score_pair,
     _numeric_odds,
     _minute_odds_movement,
