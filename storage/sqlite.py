@@ -737,4 +737,13 @@ def migrate_from_json(conn, json_path):
 
 # Domain operations are implemented in dedicated modules.
 from analytics import stats_summary, stats_odds_movement, stats_alarms_recent, stats_minute_histogram
-from matcher.odds import get_match_minute_slot, find_similar_live_matches
+from matcher.odds import (
+    get_match_minute_slot,
+    find_similar_live_matches,
+    _parse_score_pair,
+    _numeric_odds,
+    _minute_odds_movement,
+    _historical_result_probabilities,
+    _next_goal_window_statistics,
+    _movement_similarity,
+)
