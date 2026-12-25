@@ -35,12 +35,12 @@ def test_test_alarm_is_never_inserted(tmp_path):
         db.close_all()
 
 
-def test_init_db_purges_legacy_test_alarms_only(tmp_path):
+def test_init_db_preserves_all_existing_alarm_history(tmp_path):
     path = str(tmp_path / "legacy.db")
     db.close_all()
     conn = db.connect(path)
     db.insert_alarm_fired(conn, _event("rest", "real-1"))
-    # Önceki test_server alarm testi bu sahte kaydı source=rest ile yazmıştı.
+    # Eski testten kalmış olabilecek kayıtlar da geçmişten otomatik silinmemeli.
     conn.execute(
         """INSERT INTO alarms_fired(
             alarm_id, match_text, league, market, value, op, target, source, fired_at
@@ -48,7 +48,6 @@ def test_init_db_purges_legacy_test_alarms_only(tmp_path):
         ("fake-ab", "A - B", "L", "MS1", "2,50", ">", "2.0", "rest",
          "2026-12-24T00:25:55"),
     )
-    # Eski sürümden kalmış test satırını guard'ı aşarak taklit et.
     conn.execute(
         """INSERT INTO alarms_fired(
             alarm_id, match_text, league, market, value, op, target, source, fired_at
@@ -63,10 +62,13 @@ def test_init_db_purges_legacy_test_alarms_only(tmp_path):
         rows = conn.execute(
             "SELECT alarm_id, source FROM alarms_fired ORDER BY alarm_id"
         ).fetchall()
-        assert [(r["alarm_id"], r["source"]) for r in rows] == [("real-1", "rest")]
+        assert [(r["alarm_id"], r["source"]) for r in rows] == [
+            ("fake-ab", "rest"), ("real-1", "rest"), ("test-old", "test")
+        ]
+        # Görüntüleme sorgusu test kaynaklı kayıtları göstermemeye devam eder;
+        # saklanan geçmiş satırları ise fiziksel olarak korunur.
         recent = db.stats_alarms_recent(conn, limit=50)
-        assert len(recent) == 1
-        assert recent[0]["source"] == "rest"
+        assert {row["alarm_id"] for row in recent} == {"fake-ab", "real-1"}
     finally:
         db.close_all()
 
