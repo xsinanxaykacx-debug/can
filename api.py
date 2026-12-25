@@ -1,19 +1,20 @@
 """HTTP API routes for EXOR DK."""
-import json, os, threading, time, math, re, sys
+import json, os, threading, time, math, re
 from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
-def _get_app():
-    app = sys.modules.get("exor_dk_server")
-    if app is not None:
-        return app
-    main = sys.modules.get("__main__")
-    if main is not None and hasattr(main, "POLL_STOP") and hasattr(main, "ingest"):
-        return main
-    import exor_dk_server
-    return exor_dk_server
+class _AppProxy:
+    """Live view of one application module namespace (including importlib loads)."""
+    def __init__(self, namespace):
+        object.__setattr__(self, "_namespace", namespace)
+
+    def __getattr__(self, name):
+        return self._namespace[name]
+
+    def __setattr__(self, name, value):
+        self._namespace[name] = value
 
 class Handler(BaseHTTPRequestHandler):
 
@@ -30,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
 
-        app = _get_app()
+        app = self.app
 
         path = urlparse(self.path).path
 
@@ -670,3 +671,12 @@ class Handler(BaseHTTPRequestHandler):
         )
 
 
+
+
+
+def create_handler(namespace):
+    """Create a request handler bound to this exact application instance."""
+    class BoundHandler(Handler):
+        app = _AppProxy(namespace)
+
+    return BoundHandler
