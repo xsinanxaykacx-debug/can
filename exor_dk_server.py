@@ -2195,6 +2195,54 @@ def load_ws_state_locked():
         print(f"[WS STATE HATA] {exc}")
 
 
+def _resolve_match_key(event_id, sportradar_match_id, date, time_s, home, away):
+    """Resolve one canonical matrix row; refuse contradictory provider identities."""
+    event_id = str(event_id or "").strip()
+    sportradar_match_id = str(sportradar_match_id or "").strip()
+    event_keys = [
+        key for key, row in MATRIX.items()
+        if event_id and str(row.get("event_id") or "").strip() == event_id
+    ]
+    provider_keys = [
+        key for key, row in MATRIX.items()
+        if sportradar_match_id
+        and str(row.get("sportradar_match_id") or "").strip() == sportradar_match_id
+    ]
+
+    if len(event_keys) > 1 or len(provider_keys) > 1:
+        print(
+            "[MATCH ID ÇAKIŞMA] Bir kimlik birden fazla satıra bağlı; "
+            f"event_id={event_id or '-'} sportradar_match_id={sportradar_match_id or '-'}"
+        )
+        return None
+    if event_keys and provider_keys and event_keys[0] != provider_keys[0]:
+        print(
+            "[MATCH ID ÇAKIŞMA] İddaa ve Sportradar kimlikleri farklı maç satırlarına bağlı; "
+            f"event_id={event_id} sportradar_match_id={sportradar_match_id}"
+        )
+        return None
+    if event_keys:
+        return event_keys[0]
+    if provider_keys:
+        return provider_keys[0]
+    return event_id or sportradar_match_id or f"{date}|{time_s}|{home}|{away}"
+
+
+def _guard_minute_rollback(previous, candidate, event_id):
+    """Reject backward clock jumps while preserving stoppage/extra-time ordering."""
+    previous_key = _normalize_minute(previous)
+    candidate_key = _normalize_minute(candidate)
+    if previous_key is None or candidate_key is None:
+        return candidate_key, False
+    if _minute_sort_key(candidate_key) < _minute_sort_key(previous_key):
+        print(
+            "[DAKİKA ANOMALİ] Geriye sıçrama reddedildi; "
+            f"event_id={event_id or '-'} önceki={previous_key} gelen={candidate_key}"
+        )
+        return previous_key, True
+    return candidate_key, False
+
+
 def ingest(events, source_label="iddaa"):
     global LAST_LOG, POLL_COUNT
 
@@ -2240,20 +2288,13 @@ def ingest(events, source_label="iddaa"):
 
             event_id = str(event.get("event_id") or event.get("id") or "").strip()
             sportradar_match_id = str(event.get("sportradar_match_id") or "").strip()
-            # Önce İddaa event ID, sonra aynı maçın sabit Sportradar ID'siyle
-            # mevcut satırı bul. Kimliklerden biri değişse de ikinci satır açma.
-            key = next(
-                (
-                    existing_key for existing_key, existing_row in MATRIX.items()
-                    if (
-                        event_id and str(existing_row.get("event_id") or "") == event_id
-                    ) or (
-                        sportradar_match_id
-                        and str(existing_row.get("sportradar_match_id") or "") == sportradar_match_id
-                    )
-                ),
-                event_id or sportradar_match_id or f"{date}|{time_s}|{home}|{away}",
+            # Deterministic ID resolution; contradictory IDs are isolated and logged.
+            key = _resolve_match_key(
+                event_id, sportradar_match_id, date, time_s, home, away
             )
+            if key is None:
+                skipped += 1
+                continue
             seen_keys.add(key)
 
             row = MATRIX.setdefault(
@@ -2310,11 +2351,15 @@ def ingest(events, source_label="iddaa"):
                 minute_source = "none"
 
             row["minute_source"] = minute_source
-            minute_key = _normalize_minute(minute)
+            minute_key, minute_rollback = _guard_minute_rollback(
+                row.get("minute"), minute, event_id
+            )
             if minute_key is None:
-                row["minute"] = None
                 skipped += 1
                 continue
+            if minute_rollback:
+                minute_source = "carried"
+                row["minute_source"] = minute_source
             row["minute"] = minute_key
             slot = _seed_minute_slot(row, minute_key, now_hhmm)
             _clear_current_minute_market_odds(slot)
