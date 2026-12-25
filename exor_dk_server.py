@@ -2981,7 +2981,8 @@ def stats_payload():
     }
 
 
-from api import Handler
+from api import create_handler
+Handler = create_handler(globals())
 
 # =========================================================
 # BAŞLAT
