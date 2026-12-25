@@ -83,8 +83,9 @@ def test_legacy_duplicate_provider_ids_are_preserved_but_new_duplicates_blocked(
          "2026-12-25", "12:01", "Legacy", "Away"),
     )
 
+    db_path = str(conn.execute("PRAGMA database_list").fetchone()[2])
     storage_db.close_all()
-    reopened = storage_db.connect(str(conn.execute("PRAGMA database_list").fetchone()[2]))
+    reopened = storage_db.connect(db_path)
     try:
         assert reopened.execute(
             "SELECT COUNT(*) FROM matches WHERE event_id='event-1'"
