@@ -171,6 +171,7 @@ def connect(db_path):
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA recursive_triggers=ON")
     conn.executescript(SCHEMA)
     # Mevcut KAYITLAR/exor.db dosyalarını silmeden geriye uyumlu şema genişletmesi.
     columns = {
