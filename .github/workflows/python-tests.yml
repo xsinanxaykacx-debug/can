@@ -19,6 +19,6 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --upgrade pip -r requirements-test.txt openpyxl
       - name: Compile application and maintained tests
-        run: python -m py_compile exor_dk_server.py db.py event_bus.py tests/*.py
+        run: python -m compileall -q api.py analytics.py db.py exor_dk_server.py event_bus.py ingestion matcher storage ui tests
       - name: Run maintained pytest suite
         run: python -m pytest -q --import-mode=importlib tests/
