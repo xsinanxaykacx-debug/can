@@ -83,3 +83,23 @@ def test_start_polling_refuses_a_second_live_worker(monkeypatch):
     release.set()
     first.join(timeout=2)
     assert not first.is_alive()
+
+
+
+def test_api_resolves_the_loaded_application_module():
+    import api
+    import exor_dk_server as srv
+
+    assert api._get_app() is srv
+
+
+def test_api_uses_main_module_when_server_is_started_as_script(monkeypatch):
+    import api
+    import sys
+    from types import SimpleNamespace
+
+    main_app = SimpleNamespace(POLL_STOP=object(), ingest=object())
+    monkeypatch.delitem(sys.modules, "exor_dk_server", raising=False)
+    monkeypatch.setitem(sys.modules, "__main__", main_app)
+
+    assert api._get_app() is main_app
