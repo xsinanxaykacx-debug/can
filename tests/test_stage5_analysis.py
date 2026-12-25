@@ -46,8 +46,9 @@ def _slot(conn, match_id, minute, score, odds):
 def _seed(conn):
     target_id = _add_match(conn, "target", "Target", True, "live", "1-0")
     candidate_id = _add_match(conn, "candidate", "Candidate", False, "ended", "2-0")
-    for minute in (49, 50):
-        _slot(conn, target_id, minute, "1-0", "2.00" if minute == 49 else "1.95")
+    for minute in (49, 50, 51):
+        target_odds = {49: "2.00", 50: "1.95", 51: "1.90"}[minute]
+        _slot(conn, target_id, minute, "1-0", target_odds)
     for minute in (49, 50, 51, 52, 53, 54, 55):
         score = "2-0" if minute >= 52 else "1-0"
         odds = "2.01" if minute == 49 else "1.96"
@@ -108,8 +109,9 @@ def test_previous_and_next_minute_context_is_explicit_and_next_is_not_scoring_in
     context = compare_adjacent_minute_odds(conn, target_id, "50", ["MS1"])
     assert context["previous"]["minute_key"] == "49"
     assert context["current"]["minute_key"] == "50"
-    assert context["next"] is None
+    assert context["next"]["minute_key"] == "51"
     assert context["previous_to_current"]["MS1"]["delta"] == pytest.approx(-0.05)
+    assert context["current_to_next"]["MS1"]["delta"] == pytest.approx(-0.05)
     assert context["next_excluded_from_similarity"] is True
 
 
