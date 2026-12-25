@@ -415,3 +415,24 @@ def test_websocket_normalizes_boundary_minute_payloads(monkeypatch, minute, expe
         "PEN." if expected == "PEN." else f"{expected}'"
     )
 
+
+
+def test_malformed_market_is_isolated_without_losing_valid_markets():
+    raw = {
+        "m": [
+            {"st": "not-a-number", "sov": "", "o": [{"n": "1", "odd": 2.10}]},
+            {"st": 4, "sov": "", "o": [
+                {"n": "1", "odd": 2.10},
+                {"n": "0", "odd": 3.20},
+                {"n": "2", "odd": 4.10},
+            ]},
+        ]
+    }
+    assert srv.extract_iddaa_markets(raw) == {
+        "MS1": "2,10", "MSX": "3,20", "MS2": "4,10"
+    }
+
+
+@pytest.mark.parametrize("value", ["NaN", "inf", "-inf", 100001, 0.99, None])
+def test_invalid_odds_values_are_rejected(value):
+    assert srv.fmt_odd(value) == ""
