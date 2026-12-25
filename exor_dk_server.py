@@ -1452,8 +1452,8 @@ def _extract_live_minute(raw):
 
 
 def fetch_iddaa_live(custom_url=""):
-    # Tek maç/oran girişi: daha geniş market kapsamı sağlayan type=0 akışı.
-    # Canlı futbol filtresi sid=1 ve s=1 ile aşağıda uygulanır.
+    # st=1 uç noktası canlı akışı ister. sid varsa futbol filtresi uygulanır;
+    # s alanı farklı API sürümlerinde değişebildiği için maç eleme koşulu değildir.
     urls = [custom_url] if custom_url else [
         "https://sportsbookv2.iddaa.com/sportsbook/events?st=1&type=0&version=0",
     ]
@@ -1474,35 +1474,39 @@ def fetch_iddaa_live(custom_url=""):
 
         if isinstance(comps, list):
             for c in comps:
-
                 if not isinstance(c, dict):
                     continue
-
                 cid = c.get("i")
-
                 if cid is not None:
                     cname = str(
                         c.get("n") or c.get("sn") or "Diğer Lig"
                     ).strip()
-
                     ccountry = str(c.get("cid") or "").strip()
-
                     comp_map[int(cid)] = (
-                        f"{ccountry} · {cname}"
-                        if ccountry else cname
+                        f"{ccountry} · {cname}" if ccountry else cname
                     )
-
     except Exception:
         pass
 
     merged = {}
     errors = []
     debug_samples = []
+    diagnostics = {
+        "captured_at": datetime.now().isoformat(timespec="seconds"),
+        "events_total": 0,
+        "accepted": 0,
+        "non_object": 0,
+        "missing_id": 0,
+        "filtered_non_football": 0,
+        "sid_missing": 0,
+        "s_values": {},
+        "sid_values": {},
+        "rejected_samples": [],
+    }
 
     for url in urls:
         try:
             payload = http_json(url, timeout=15)
-
             data = (
                 payload.get("data")
                 if isinstance(payload, dict)
@@ -1520,26 +1524,67 @@ def fetch_iddaa_live(custom_url=""):
             else:
                 raise ValueError("Etkinlik yanıtı liste veya events nesnesi değil")
 
+            diagnostics["events_total"] += len(events)
+
             for event in events:
-
                 if not isinstance(event, dict):
+                    diagnostics["non_object"] += 1
                     continue
 
-                if int(event.get("sid") or 0) != 1:
-                    continue
+                sid_raw = event.get("sid")
+                s_raw = event.get("s")
+                sid_label = str(sid_raw) if sid_raw is not None else "<missing>"
+                s_label = str(s_raw) if s_raw is not None else "<missing>"
+                diagnostics["sid_values"][sid_label] = (
+                    diagnostics["sid_values"].get(sid_label, 0) + 1
+                )
+                diagnostics["s_values"][s_label] = (
+                    diagnostics["s_values"].get(s_label, 0) + 1
+                )
+
+                # sid alanı varsa futbol dışı kayıtları ele; alan yoksa
+                # kaydı kaybetme ve şema farkını tanılama dosyasına yaz.
+                if sid_raw is None:
+                    diagnostics["sid_missing"] += 1
+                else:
+                    try:
+                        sid_num = int(sid_raw)
+                    except (TypeError, ValueError, OverflowError):
+                        sid_num = None
+
+                    if sid_num is not None and sid_num != 1:
+                        diagnostics["filtered_non_football"] += 1
+                        if len(diagnostics["rejected_samples"]) < 20:
+                            diagnostics["rejected_samples"].append({
+                                "reason": "sid_not_football",
+                                "id": event.get("i") or event.get("id"),
+                                "sid": sid_raw,
+                                "s": s_raw,
+                                "home": event.get("hn"),
+                                "away": event.get("an"),
+                                "market_count": len(event.get("m") or [])
+                                    if isinstance(event.get("m"), list) else 0,
+                                "keys": sorted(str(k) for k in event.keys())[:50],
+                            })
+                        continue
 
                 event_id = str(
                     event.get("i") or event.get("id") or ""
-                )
-
+                ).strip()
                 if not event_id:
-                    continue
-
-                if int(event.get("s") or 0) != 1:
+                    diagnostics["missing_id"] += 1
+                    if len(diagnostics["rejected_samples"]) < 20:
+                        diagnostics["rejected_samples"].append({
+                            "reason": "missing_event_id",
+                            "sid": sid_raw,
+                            "s": s_raw,
+                            "home": event.get("hn"),
+                            "away": event.get("an"),
+                            "keys": sorted(str(k) for k in event.keys())[:50],
+                        })
                     continue
 
                 ci = event.get("ci")
-
                 league = (
                     comp_map.get(int(ci), str(ci or "Diğer Lig"))
                     if str(ci or "").isdigit()
@@ -1547,10 +1592,8 @@ def fetch_iddaa_live(custom_url=""):
                 )
 
                 ts = event.get("d")
-
                 date_str = datetime.now().strftime("%Y-%m-%d")
                 time_str = "00:00"
-
                 if ts:
                     try:
                         dt = datetime.fromtimestamp(float(ts))
@@ -1559,8 +1602,6 @@ def fetch_iddaa_live(custom_url=""):
                     except Exception:
                         pass
 
-                # Gerçek sportsbook şeması: skor data.sc[event.i] altında
-                # gelir; eski payload biçimindeki event.sc de geriye uyumludur.
                 sc = event.get("sc") if isinstance(event.get("sc"), dict) else {}
                 if not sc and isinstance(score_map, dict):
                     sc = score_map.get(event_id) or {}
@@ -1571,7 +1612,6 @@ def fetch_iddaa_live(custom_url=""):
 
                 minute_source = dict(event)
                 minute_source["sc"] = sc
-
                 markets = (
                     event.get("m")
                     if isinstance(event.get("m"), list)
@@ -1581,7 +1621,6 @@ def fetch_iddaa_live(custom_url=""):
                 item = {
                     "id": event_id,
                     "event_id": event_id,
-                    # İddaa event ID ile Sportradar Gismo maç ID aynı kayıtta tutulur.
                     "sportradar_match_id": str(event.get("bri") or "").strip(),
                     "date": date_str,
                     "time": time_str,
@@ -1593,12 +1632,11 @@ def fetch_iddaa_live(custom_url=""):
                     "minute": _extract_live_minute(minute_source),
                 }
 
+                diagnostics["accepted"] += 1
                 if len(debug_samples) < 3 and markets:
                     debug_samples.append({
                         "id": event_id,
-                        "match": (
-                            f"{item['home']} - {item['away']}"
-                        ),
+                        "match": f"{item['home']} - {item['away']}",
                         "sc": sc,
                         "minute_extracted": item["minute"],
                         "markets": [
@@ -1615,39 +1653,45 @@ def fetch_iddaa_live(custom_url=""):
                     })
 
                 previous = merged.get(event_id)
-
-                if (
-                    not previous
-                    or len(item["m"]) >= len(previous["m"])
-                ):
+                if not previous or len(item["m"]) >= len(previous["m"]):
                     merged[event_id] = item
 
         except Exception as exc:
-            errors.append(
-                f"{url.split('?')[0]} -> {exc}"
-            )
+            errors.append(f"{url.split('?')[0]} -> {exc}")
+
+    diagnostics["unique_events"] = len(merged)
+    diagnostics["captured_at"] = datetime.now().isoformat(timespec="seconds")
+    try:
+        with open(os.path.join(OUT_DIR, "iddaa_feed_diagnostics.json"), "w", encoding="utf-8") as f:
+            json.dump(diagnostics, f, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        print(f"[IDDAA TANILAMA YAZMA HATASI] {exc}")
 
     if debug_samples:
         try:
             with open(DEBUG_PATH, "w", encoding="utf-8") as f:
-                json.dump(
-                    debug_samples,
-                    f,
-                    ensure_ascii=False,
-                    indent=2
-                )
+                json.dump(debug_samples, f, ensure_ascii=False, indent=2)
         except Exception:
             pass
 
-    # Tek canlı futbol endpoint'i başarısızsa eksik listeyi ingest etme.
-    # Hata durumunda mevcut maçları yanlışlıkla pasif işaretleme.
+    print(
+        "[IDDAA FEED] "
+        f"toplam={diagnostics['events_total']} "
+        f"benzersiz={diagnostics['unique_events']} "
+        f"kabul={diagnostics['accepted']} "
+        f"futbol_disi={diagnostics['filtered_non_football']} "
+        f"sid_yok={diagnostics['sid_missing']} "
+        f"id_yok={diagnostics['missing_id']} "
+        f"sid={diagnostics['sid_values']} s={diagnostics['s_values']}"
+    )
+
+    # Başarısız/eksik feed sonucu mevcut maçları pasif işaretlememeli.
     if errors:
         raise RuntimeError(
             "İddaa verisi eksik veya erişilemedi: " + " | ".join(errors)
         )
 
     return list(merged.values())
-
 
 # =========================================================
 # ORANLAR
