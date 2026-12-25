@@ -2299,6 +2299,7 @@ def ingest(events, source_label="iddaa"):
     goal_events = 0
     alarm_hits = 0
     seen_keys = set()
+    snapshot_keys = set()
 
     now_hhmm = datetime.now().strftime("%H:%M")
     now_hms = datetime.now().strftime("%H:%M:%S")
@@ -2439,12 +2440,13 @@ def ingest(events, source_label="iddaa"):
             _append_minute_odds(slot, parsed, now_iso)
 
             row["snapshots"].append({
-                "slot": f"DK{minute_key}",
+                "slot": f"DK{minute_key}" if minute_key is not None else "",
                 "ts": now_hms,
                 "score": row.get("last_score", ""),
                 "minute": row.get("minute"),
                 "odds": dict(parsed),
             })
+            snapshot_keys.add(key)
 
             if len(row["snapshots"]) > 240:
                 del row["snapshots"][:-240]
@@ -2491,19 +2493,22 @@ def ingest(events, source_label="iddaa"):
                         mid = _db_sync_match(conn, row, now_iso)
                         if mid is None:
                             continue
-                        # Son snapshot'ı da yaz
-                        snaps = row.get("snapshots") or []
-                        if snaps:
-                            last_snap = snaps[-1]
-                            if isinstance(last_snap, dict):
-                                dbmod.insert_snapshot(
-                                    conn,
-                                    mid,
-                                    now_iso,
-                                    last_snap.get("minute", ""),
-                                    last_snap.get("score", ""),
-                                    last_snap.get("odds", {}),
-                                )
+                        # Yalnızca bu poll turunda gerçekten güncellenen
+                        # maçın snapshot'ını yaz; eski maçların son kaydını
+                        # her turda tekrar çoğaltma.
+                        if key in snapshot_keys:
+                            snaps = row.get("snapshots") or []
+                            if snaps:
+                                last_snap = snaps[-1]
+                                if isinstance(last_snap, dict):
+                                    dbmod.insert_snapshot(
+                                        conn,
+                                        mid,
+                                        now_iso,
+                                        last_snap.get("minute", ""),
+                                        last_snap.get("score", ""),
+                                        last_snap.get("odds", {}),
+                                    )
                     if seen_keys:
                         active_keys = {
                             f"{row.get('date','')}|{row.get('time','')}|{row.get('home','')}|{row.get('away','')}"
